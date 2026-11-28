@@ -82,7 +82,15 @@ REQUIRED_SECURITY_HEADER_VALUES = {
 }
 REQUIRED_CSP_DIRECTIVES = {
     "default-src": ("'self'",),
-    "script-src": ("'self'", "'unsafe-inline'", "https://www.googletagmanager.com"),
+    # Microsoft Clarity's documented hosts: its loader and collector live on
+    # *.clarity.ms, and it can also report to c.bing.com
+    # (https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-csp).
+    "script-src": (
+        "'self'",
+        "'unsafe-inline'",
+        "https://www.googletagmanager.com",
+        "https://*.clarity.ms",
+    ),
     # Fonts are self-hosted everywhere: the public site since #6433, the admin
     # templates since #6892 (/admin/static/admin-fonts.css), so the Google Fonts
     # hosts are gone from style-src and font-src.
@@ -93,6 +101,8 @@ REQUIRED_CSP_DIRECTIVES = {
         "data:",
         "https://www.google-analytics.com",
         "https://*.google-analytics.com",
+        "https://*.clarity.ms",
+        "https://c.bing.com",
     ),
     "connect-src": (
         "'self'",
@@ -100,6 +110,8 @@ REQUIRED_CSP_DIRECTIVES = {
         "https://*.google-analytics.com",
         "https://*.analytics.google.com",
         "https://*.googletagmanager.com",
+        "https://*.clarity.ms",
+        "https://c.bing.com",
     ),
     "object-src": ("'none'",),
     "base-uri": ("'self'",),

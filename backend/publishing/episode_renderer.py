@@ -20,7 +20,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from backend.publishing.analytics import GA4_TAG
+from backend.publishing.analytics import CLARITY_TAG, GA4_TAG
 from backend.recipe_model import catalog_slug, clean_title, ingredient_text, slugify
 from backend.storage import (
     JPEG_FALLBACK_HEIGHT,
@@ -1099,6 +1099,7 @@ def render_episode_page(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     {GA4_TAG}
+    {CLARITY_TAG}
     <meta name="description" content="{seo_description_escaped}">
     <title>{title_escaped} | Muffin Pan Recipes</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>&#x1f9c1;</text></svg>">

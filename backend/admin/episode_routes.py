@@ -18,7 +18,7 @@ from pathlib import Path
 from fastapi import APIRouter, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from backend.publishing.analytics import GA4_TAG
+from backend.publishing.analytics import CLARITY_TAG, GA4_TAG, ensure_clarity_tag
 from backend.publishing.static_renderer import render_recipes_index, render_sitemap
 from backend.storage import PageReadError, storage
 from backend.utils.episode_integrity import current_episode_id, episode_page_is_due
@@ -86,7 +86,7 @@ async def this_week_page():
     if page_html:
         # Stored pages survive deploys in Blob. Add the required footer link at
         # read time so the current week is covered before its next cron render.
-        return HTMLResponse(content=_ensure_privacy_footer(page_html))
+        return HTMLResponse(content=_ensure_privacy_footer(ensure_clarity_tag(page_html)))
 
     # No stored page. There are THREE reasons for that, not two, and only one
     # of them is a failure — see episode_page_is_due() for the full rule.
@@ -332,7 +332,7 @@ async def recipe_page(slug: str):
         )
         page, read_error = None, exc
     if page:
-        return HTMLResponse(content=_ensure_privacy_footer(page))
+        return HTMLResponse(content=_ensure_privacy_footer(ensure_clarity_tag(page)))
 
     # Seed recipes — rendered from src/seed_recipes.json (single renderer).
     seed = _load_seed_recipes().get(slug)
@@ -345,7 +345,27 @@ async def recipe_page(slug: str):
         raise read_error
 
     return HTMLResponse(
-        content="<h1>Recipe not found</h1>",
+        content=f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {GA4_TAG}
+    {CLARITY_TAG}
+    <title>Recipe not found | Muffin Pan Recipes</title>
+    <meta name="robots" content="noindex">
+    <link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+    <nav class="site-nav"><a href="/recipes" class="site-nav__back">&larr; Recipes</a></nav>
+    <main class="site-main placeholder">
+        <p class="placeholder__eyebrow">404</p>
+        <h1 class="placeholder__title">Recipe not found</h1>
+        <p class="placeholder__body">That recipe is not in the pan. Browse the full recipe library instead.</p>
+        <a href="/recipes" class="btn-outline">Browse recipes</a>
+    </main>
+</body>
+</html>""",
         status_code=404,
     )
 
@@ -372,6 +392,7 @@ def _placeholder_page(episode_id: str, in_progress: bool = False) -> str:
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     {GA4_TAG}
+    {CLARITY_TAG}
     <title>This Week's Recipe | Muffin Pan Recipes</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>&#x1f9c1;</text></svg>">
     <link rel="stylesheet" href="/assets/site.css">

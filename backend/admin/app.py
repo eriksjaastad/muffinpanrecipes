@@ -122,11 +122,11 @@ def create_admin_app(
         # woff2 files the public site uses (#6892).
         csp_parts = [
             "default-src 'self'",
-            "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com",
+            "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.clarity.ms",
             "style-src 'self' 'unsafe-inline'",
             "font-src 'self'",
-            "img-src 'self' data: https://www.google-analytics.com https://*.google-analytics.com",
-            "connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
+            "img-src 'self' data: https://www.google-analytics.com https://*.google-analytics.com https://*.clarity.ms https://c.bing.com",
+            "connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.clarity.ms https://c.bing.com",
             "object-src 'none'",
             "base-uri 'self'",
             "form-action 'self'",
