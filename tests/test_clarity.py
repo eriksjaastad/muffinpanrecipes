@@ -3,11 +3,17 @@ admin pages, be allowed by the CSP, and be disclosed on /privacy (#1170474736215
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
 from backend.admin import episode_routes
-from backend.publishing.analytics import CLARITY_PROJECT_ID, CLARITY_TAG, ensure_clarity_tag
+from backend.publishing.analytics import (
+    CLARITY_LOADER_SIGNATURE,
+    CLARITY_PROJECT_ID,
+    CLARITY_TAG,
+    ensure_clarity_tag,
+)
 from backend.publishing.episode_renderer import render_episode_page
 from backend.publishing.static_renderer import (
     render_home,
@@ -81,6 +87,22 @@ def test_legacy_public_page_gets_clarity_at_read_time() -> None:
     assert ensure_clarity_tag(tagged) == tagged
 
 
+def test_reformatted_legacy_clarity_loader_is_not_duplicated() -> None:
+    legacy = f"""<html><head><script>
+      const clarityLoader = {CLARITY_LOADER_SIGNATURE!r};
+    </script></head><body>Old recipe</body></html>"""
+    assert ensure_clarity_tag(legacy) == legacy
+    assert legacy.count(CLARITY_LOADER_SIGNATURE) == 1
+
+
+def test_recipe_not_found_routes_carry_clarity_once(monkeypatch) -> None:
+    monkeypatch.setattr(episode_routes.storage, "load_page", lambda _key: None)
+    for route in (episode_routes.recipe_page, episode_routes.recipe_page_rewritten_path):
+        response = asyncio.run(route("no-such-recipe"))
+        assert response.status_code == 404
+        _assert_tag_in_head(bytes(response.body).decode(), route.__name__)
+
+
 def test_legacy_page_without_head_is_preserved(caplog) -> None:
     legacy = "<html><body>old recipe</body></html>"
     assert ensure_clarity_tag(legacy) == legacy
@@ -126,7 +148,8 @@ def test_privacy_page_discloses_clarity() -> None:
         "Clarity runs without cookies on this site",
         "Microsoft processes the masked Clarity interaction data",
         "playback data for 30 days",
-        "heatmap and click data, and any recordings we label or favorite, for 9 months",
+        "A randomly selected sample of recordings",
+        "heatmap and click data may be kept for up to 9 months",
         "a content blocker that blocks clarity.ms stops Clarity",
     ):
         assert phrase in page, phrase

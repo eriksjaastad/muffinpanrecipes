@@ -345,7 +345,27 @@ async def recipe_page(slug: str):
         raise read_error
 
     return HTMLResponse(
-        content="<h1>Recipe not found</h1>",
+        content=f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {GA4_TAG}
+    {CLARITY_TAG}
+    <title>Recipe not found | Muffin Pan Recipes</title>
+    <meta name="robots" content="noindex">
+    <link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+    <nav class="site-nav"><a href="/recipes" class="site-nav__back">&larr; Recipes</a></nav>
+    <main class="site-main placeholder">
+        <p class="placeholder__eyebrow">404</p>
+        <h1 class="placeholder__title">Recipe not found</h1>
+        <p class="placeholder__body">That recipe is not in the pan. Browse the full recipe library instead.</p>
+        <a href="/recipes" class="btn-outline">Browse recipes</a>
+    </main>
+</body>
+</html>""",
         status_code=404,
     )
 

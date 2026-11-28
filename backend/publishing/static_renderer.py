@@ -248,7 +248,7 @@ def render_privacy_page() -> str:
         <h2>Information you choose to provide</h2>
         <p class="about-copy">If you submit an email address to the newsletter subscription endpoint, the site stores that address for the subscription. For local storage, unsubscribing marks the record as unsubscribed but keeps the address until you ask us to remove it. We do not sell personal information.</p>
         <h2>Processors and retention</h2>
-        <p class="about-copy">Google processes analytics information, Microsoft processes the masked Clarity interaction data described above, and Vercel processes hosting, request, and image-delivery information. Each provider retains service data under its own privacy and retention policies. Microsoft Clarity keeps session recording playback data for 30 days, and keeps heatmap and click data, and any recordings we label or favorite, for 9 months. Local newsletter records have no automatic deletion schedule and remain stored after unsubscribe until a deletion request; the site does not set a separate longer retention period for visitor analytics or hosting logs in its code.</p>
+        <p class="about-copy">Google processes analytics information, Microsoft processes the masked Clarity interaction data described above, and Vercel processes hosting, request, and image-delivery information. Each provider retains service data under its own privacy and retention policies. Microsoft Clarity keeps session recording playback data for 30 days. A randomly selected sample of recordings, recordings we label or favorite, and heatmap and click data may be kept for up to 9 months. Local newsletter records have no automatic deletion schedule and remain stored after unsubscribe until a deletion request; the site does not set a separate longer retention period for visitor analytics or hosting logs in its code.</p>
         <h2>Your choices</h2>
         <p class="about-copy">You can block or clear Google Analytics cookies in your browser. Clarity sets no cookies here, so clearing cookies does not stop it; a content blocker that blocks clarity.ms stops Clarity from loading or sending data, and every page works the same without it. To ask about your information, unsubscribe, or request deletion, email <a href="mailto:hello@muffinpanrecipes.com">hello@muffinpanrecipes.com</a>.</p>
         <p class="about-copy"><strong>Last updated:</strong> November 28, 2026.</p>
@@ -258,7 +258,8 @@ def render_privacy_page() -> str:
         <p class="site-footer__copy"><a href="/about">About</a> &middot; <a href="/privacy">Privacy</a> &middot; &copy; 2026 Muffin Pan Recipes</p>
     </footer>
 </body>
-</html>"""
+</html>
+"""
 
 
 # ── Homepage (#6821) ──────────────────────────────────────────────────────

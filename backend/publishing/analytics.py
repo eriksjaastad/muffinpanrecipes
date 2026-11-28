@@ -39,6 +39,7 @@ GA4_TAG = f"""<!-- Google tag (gtag.js) -->
 # same choice in code, so Clarity uses a per-page-view ID and sets no cookies
 # (https://learn.microsoft.com/en-gb/clarity/setup-and-installation/clarity-consent-api-v2).
 CLARITY_PROJECT_ID = "zkh9rstfxq"
+CLARITY_LOADER_SIGNATURE = "https://www.clarity.ms/tag/"
 
 CLARITY_TAG = f"""<!-- Microsoft Clarity (cookieless; Strict masking) -->
     <script>
@@ -78,7 +79,10 @@ def ensure_clarity_tag(html: str) -> str:
     need the same compatibility treatment as the existing GA4 tag until the
     next weekly render replaces them.
     """
-    if not html or CLARITY_TAG in html:
+    # Match the loader URL rather than the byte-for-byte template. Stored
+    # pages outlive deployments, so a harmless whitespace/template change
+    # must not add a second recorder to an already-tagged legacy page.
+    if not html or CLARITY_LOADER_SIGNATURE in html:
         return html
     idx = html.find(_HEAD_OPEN)
     if idx == -1:
