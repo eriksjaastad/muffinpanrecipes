@@ -118,14 +118,14 @@ def _validate_environment_binding() -> None:
         raise DeployError("Vercel project-binding environment conflicts with muffinpanrecipes")
 
 
-def _vercel(command: list[str]) -> None:
+def _vercel(command: list[str], *, cwd: Path) -> None:
     """Run a Vercel mutation through the credential-safe workspace wrapper."""
     _validate_environment_binding()
     if not VERCEL_SAFE_COMMAND.is_file():
         raise DeployError(f"Vercel safe command wrapper is missing: {VERCEL_SAFE_COMMAND}")
     _run(
         [str(VERCEL_SAFE_COMMAND), *command],
-        cwd=ROOT,
+        cwd=cwd,
         timeout=VERCEL_TIMEOUT_SECONDS,
     )
 
@@ -369,7 +369,8 @@ def _stage_production(worktree: Path, sha: str) -> dict[str, Any]:
             f"{GIT_SHA_META_KEY}={sha}",
             "--meta",
             f"{RELEASE_META_KEY}={release_id}",
-        ]
+        ],
+        cwd=worktree,
     )
     return _staged_production_deployment(
         EXPECTED_PROJECT_LINK["projectId"], sha, release_id, before_ids

@@ -221,8 +221,9 @@ def test_staged_production_build_is_unaliased_and_pins_origin_sha(monkeypatch, t
         ]
     )
 
-    def fake_vercel(command):
+    def fake_vercel(command, *, cwd):
         seen["command"] = command
+        seen["cwd"] = cwd
 
     monkeypatch.setattr(deploy_main, "_vercel", fake_vercel)
     monkeypatch.setattr(deploy_main.uuid, "uuid4", lambda: type("U", (), {"hex": RELEASE_ID})())
@@ -247,6 +248,32 @@ def test_staged_production_build_is_unaliased_and_pins_origin_sha(monkeypatch, t
         "--meta",
         f"sagaRelease={RELEASE_ID}",
     ]
+    assert seen["cwd"] == tmp_path
+
+
+def test_vercel_mutations_run_from_the_verified_release_worktree(
+    monkeypatch, tmp_path
+):
+    seen = {}
+    wrapper = tmp_path / "vercel-safe-command"
+    wrapper.touch()
+    monkeypatch.setattr(deploy_main, "_validate_environment_binding", lambda: None)
+    monkeypatch.setattr(deploy_main, "VERCEL_SAFE_COMMAND", wrapper)
+    monkeypatch.setattr(
+        deploy_main,
+        "_run",
+        lambda command, *, cwd, timeout: seen.update(
+            command=command, cwd=cwd, timeout=timeout
+        ),
+    )
+
+    deploy_main._vercel(["deploy", str(tmp_path)], cwd=tmp_path)
+
+    assert seen == {
+        "command": [str(wrapper), "deploy", str(tmp_path)],
+        "cwd": tmp_path,
+        "timeout": deploy_main.VERCEL_TIMEOUT_SECONDS,
+    }
 
 
 def test_promotion_targets_the_exact_verified_deployment(monkeypatch):
@@ -296,7 +323,7 @@ def test_rest_deployment_lookups_pin_canonical_team(monkeypatch):
         "_vercel_api_json",
         lambda path, params: calls.append((path, params)) or next(responses),
     )
-    monkeypatch.setattr(deploy_main, "_vercel", lambda _command: None)
+    monkeypatch.setattr(deploy_main, "_vercel", lambda _command, *, cwd: None)
     monkeypatch.setattr(deploy_main.uuid, "uuid4", lambda: type("U", (), {"hex": RELEASE_ID})())
     monkeypatch.setattr(deploy_main, "_read_project_link", lambda: deploy_main.EXPECTED_PROJECT_LINK.copy())
 
