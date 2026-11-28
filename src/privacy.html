@@ -12,6 +12,15 @@
 
       gtag('config', 'G-05P73D3237');
     </script>
+    <!-- Microsoft Clarity (cookieless; Strict masking) -->
+    <script>
+      (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+      })(window, document, "clarity", "script", "zkh9rstfxq");
+      window.clarity("consentv2", {ad_Storage: "denied", analytics_Storage: "denied"});
+    </script>
     <title>Privacy | Muffin Pan Recipes</title>
     <meta name="description" content="How Muffin Pan Recipes collects, uses, and retains visitor information.">
     <link rel="canonical" href="https://muffinpanrecipes.com/privacy">
@@ -28,14 +37,15 @@
         </div>
         <h2>When you browse</h2>
         <p class="about-copy">Google Analytics 4 records page views and related usage information, such as the page visited, approximate location, browser, device, and referral source. Google Analytics uses cookies and similar identifiers to do this. We use aggregate reports to understand which recipes people read and whether the site works well.</p>
+        <p class="about-copy">Microsoft Clarity records how visitors interact with public pages, such as clicks, scrolling, mouse movement, and page navigation, and reconstructs them as heatmaps and session recordings. Clarity can also receive the page address and information about your browser, device, and network. We use Strict masking, so page text and anything typed into a form are masked before they are sent to Microsoft. Clarity runs without cookies on this site: it assigns a new identifier to each page view and does not join one visit to another.</p>
         <p class="about-copy">Vercel hosts the site and Vercel Blob serves recipe images. Like other web hosts, Vercel receives standard request information such as your IP address, browser or user agent, requested URL, and request time so it can deliver and secure the site.</p>
         <h2>Information you choose to provide</h2>
         <p class="about-copy">If you submit an email address to the newsletter subscription endpoint, the site stores that address for the subscription. For local storage, unsubscribing marks the record as unsubscribed but keeps the address until you ask us to remove it. We do not sell personal information.</p>
         <h2>Processors and retention</h2>
-        <p class="about-copy">Google processes analytics information, and Vercel processes hosting, request, and image-delivery information. Each provider retains service data under its own privacy and retention policies. Local newsletter records have no automatic deletion schedule and remain stored after unsubscribe until a deletion request; the site does not set a separate longer retention period for visitor analytics or hosting logs in its code.</p>
+        <p class="about-copy">Google processes analytics information, Microsoft processes the masked Clarity interaction data described above, and Vercel processes hosting, request, and image-delivery information. Each provider retains service data under its own privacy and retention policies. Microsoft Clarity keeps session recording playback data for 30 days, and keeps heatmap and click data, and any recordings we label or favorite, for 9 months. Local newsletter records have no automatic deletion schedule and remain stored after unsubscribe until a deletion request; the site does not set a separate longer retention period for visitor analytics or hosting logs in its code.</p>
         <h2>Your choices</h2>
-        <p class="about-copy">You can block or clear analytics cookies in your browser. To ask about your information, unsubscribe, or request deletion, email <a href="mailto:hello@muffinpanrecipes.com">hello@muffinpanrecipes.com</a>.</p>
-        <p class="about-copy"><strong>Last updated:</strong> November 7, 2026.</p>
+        <p class="about-copy">You can block or clear Google Analytics cookies in your browser. Clarity sets no cookies here, so clearing cookies does not stop it; a content blocker that blocks clarity.ms stops Clarity from loading or sending data, and every page works the same without it. To ask about your information, unsubscribe, or request deletion, email <a href="mailto:hello@muffinpanrecipes.com">hello@muffinpanrecipes.com</a>.</p>
+        <p class="about-copy"><strong>Last updated:</strong> November 28, 2026.</p>
     </main>
     <footer class="site-footer">
         <p class="site-footer__motto">The struggle is the story.</p>

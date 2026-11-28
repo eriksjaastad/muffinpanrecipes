@@ -8,12 +8,22 @@ counterpart (W24, 2026-06-10).
 from __future__ import annotations
 
 import importlib
+import json
 from contextlib import ExitStack
+from pathlib import Path
 from unittest.mock import patch
 
 import requests
 
 hc = importlib.import_module("scripts.health_check")
+
+# The production CSP as Vercel serves it, so a passing check also proves the
+# health check accepts the policy vercel.json actually ships.
+_VERCEL_CSP = next(
+    route["headers"]["Content-Security-Policy"]
+    for route in json.loads((Path(__file__).parents[1] / "vercel.json").read_text())["routes"]
+    if "Content-Security-Policy" in route.get("headers", {})
+)
 
 
 def _valid_headers():
@@ -21,17 +31,7 @@ def _valid_headers():
         "x-frame-options": "DENY",
         "x-content-type-options": "nosniff",
         "referrer-policy": "strict-origin-when-cross-origin",
-        "content-security-policy": (
-            "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; "
-            "style-src 'self' 'unsafe-inline'; "
-            "font-src 'self'; "
-            "img-src 'self' data: https://www.google-analytics.com https://*.google-analytics.com; "
-            "connect-src 'self' https://www.google-analytics.com "
-            "https://*.google-analytics.com https://*.analytics.google.com "
-            "https://*.googletagmanager.com; "
-            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-        ),
+        "content-security-policy": _VERCEL_CSP,
     }
 
 

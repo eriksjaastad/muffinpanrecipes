@@ -20,6 +20,11 @@ external_resources:
     env_vars: []
     notes: backend/utils/indexnow.py POSTs to https://api.indexnow.org/indexnow. The key is public by design (served at /015dad665f3a6ddeeab4565e96d0dd50.txt from src/), so it is committed rather than kept in Doppler.
 
+  - name: Microsoft Clarity
+    purpose: Cookieless heatmaps and session recordings on public pages (project zkh9rstfxq).
+    env_vars: []
+    notes: CLARITY_TAG in backend/publishing/analytics.py, rendered beside GA4 on every public page and absent from admin templates. Project settings are Strict masking with cookies off; the tag also sends denied consentv2. The project ID is public by design, so it is committed rather than kept in Doppler.
+
   - name: Vercel
     purpose: Hosting and Vercel Blob storage for episodes, pages, and images.
     env_vars:

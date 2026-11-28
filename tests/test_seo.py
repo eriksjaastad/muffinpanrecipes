@@ -820,7 +820,7 @@ def test_related_recipes_edge_cases() -> None:
 # Analytics: the GA4 tag must reach every public page and no admin page
 # ---------------------------------------------------------------------------
 
-from backend.publishing.analytics import GA4_MEASUREMENT_ID, GA4_TAG  # noqa: E402
+from backend.publishing.analytics import CLARITY_PROJECT_ID, GA4_MEASUREMENT_ID, GA4_TAG  # noqa: E402
 
 
 def _tagged(html: str) -> bool:
@@ -1139,18 +1139,22 @@ def test_missing_head_is_logged_not_silent(caplog) -> None:
     assert any("no <head>" in r.getMessage() for r in caplog.records)
 
 
-def test_recipe_route_does_not_mutate_legacy_page() -> None:
+def test_recipe_route_adds_clarity_to_legacy_page() -> None:
     with patch.object(episode_routes.storage, "load_page", return_value=_LEGACY_PAGE):
         resp = asyncio.run(episode_routes.recipe_page("spanakopita-phyllo-cups"))
     assert resp.status_code == 200
-    assert bytes(resp.body).decode() == _LEGACY_PAGE
+    body = bytes(resp.body).decode()
+    assert CLARITY_PROJECT_ID in body
+    assert "<title>Spanakopita Phyllo Cups" in body
 
 
-def test_this_week_route_does_not_mutate_legacy_page() -> None:
+def test_this_week_route_adds_clarity_to_legacy_page() -> None:
     with patch.object(episode_routes.storage, "load_page", return_value=_LEGACY_PAGE):
         resp = asyncio.run(episode_routes.this_week_page())
     assert resp.status_code == 200
-    assert bytes(resp.body).decode() == _LEGACY_PAGE
+    body = bytes(resp.body).decode()
+    assert CLARITY_PROJECT_ID in body
+    assert "<title>Spanakopita Phyllo Cups" in body
 
 
 def test_csp_allows_ga4(monkeypatch) -> None:

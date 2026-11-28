@@ -12,7 +12,7 @@ import json
 import re
 from datetime import date
 
-from backend.publishing.analytics import GA4_TAG
+from backend.publishing.analytics import CLARITY_TAG, GA4_TAG
 from backend.publishing.episode_renderer import SEO_DESCRIPTION_MAX_LENGTH, _seo_description, _to_webp_srcset
 
 SITE_BASE = "https://muffinpanrecipes.com"
@@ -106,6 +106,7 @@ def render_recipes_index(recipes: list[dict]) -> str:
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     {GA4_TAG}
+    {CLARITY_TAG}
     <title>{_RECIPES_TITLE}</title>
     <meta name="description" content="{html.escape(description)}">
     <link rel="canonical" href="{RECIPES_CANONICAL}">
@@ -194,6 +195,7 @@ def render_placeholder_page(episode_id: str) -> str:
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     {GA4_TAG}
+    {CLARITY_TAG}
     <title>This Week's Recipe | Muffin Pan Recipes</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>&#x1f9c1;</text></svg>">
     <link rel="stylesheet" href="/assets/site.css">
@@ -224,6 +226,7 @@ def render_privacy_page() -> str:
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     {GA4_TAG}
+    {CLARITY_TAG}
     <title>Privacy | Muffin Pan Recipes</title>
     <meta name="description" content="How Muffin Pan Recipes collects, uses, and retains visitor information.">
     <link rel="canonical" href="{PRIVACY_CANONICAL}">
@@ -240,14 +243,15 @@ def render_privacy_page() -> str:
         </div>
         <h2>When you browse</h2>
         <p class="about-copy">Google Analytics 4 records page views and related usage information, such as the page visited, approximate location, browser, device, and referral source. Google Analytics uses cookies and similar identifiers to do this. We use aggregate reports to understand which recipes people read and whether the site works well.</p>
+        <p class="about-copy">Microsoft Clarity records how visitors interact with public pages, such as clicks, scrolling, mouse movement, and page navigation, and reconstructs them as heatmaps and session recordings. Clarity can also receive the page address and information about your browser, device, and network. We use Strict masking, so page text and anything typed into a form are masked before they are sent to Microsoft. Clarity runs without cookies on this site: it assigns a new identifier to each page view and does not join one visit to another.</p>
         <p class="about-copy">Vercel hosts the site and Vercel Blob serves recipe images. Like other web hosts, Vercel receives standard request information such as your IP address, browser or user agent, requested URL, and request time so it can deliver and secure the site.</p>
         <h2>Information you choose to provide</h2>
         <p class="about-copy">If you submit an email address to the newsletter subscription endpoint, the site stores that address for the subscription. For local storage, unsubscribing marks the record as unsubscribed but keeps the address until you ask us to remove it. We do not sell personal information.</p>
         <h2>Processors and retention</h2>
-        <p class="about-copy">Google processes analytics information, and Vercel processes hosting, request, and image-delivery information. Each provider retains service data under its own privacy and retention policies. Local newsletter records have no automatic deletion schedule and remain stored after unsubscribe until a deletion request; the site does not set a separate longer retention period for visitor analytics or hosting logs in its code.</p>
+        <p class="about-copy">Google processes analytics information, Microsoft processes the masked Clarity interaction data described above, and Vercel processes hosting, request, and image-delivery information. Each provider retains service data under its own privacy and retention policies. Microsoft Clarity keeps session recording playback data for 30 days, and keeps heatmap and click data, and any recordings we label or favorite, for 9 months. Local newsletter records have no automatic deletion schedule and remain stored after unsubscribe until a deletion request; the site does not set a separate longer retention period for visitor analytics or hosting logs in its code.</p>
         <h2>Your choices</h2>
-        <p class="about-copy">You can block or clear analytics cookies in your browser. To ask about your information, unsubscribe, or request deletion, email <a href="mailto:hello@muffinpanrecipes.com">hello@muffinpanrecipes.com</a>.</p>
-        <p class="about-copy"><strong>Last updated:</strong> November 7, 2026.</p>
+        <p class="about-copy">You can block or clear Google Analytics cookies in your browser. Clarity sets no cookies here, so clearing cookies does not stop it; a content blocker that blocks clarity.ms stops Clarity from loading or sending data, and every page works the same without it. To ask about your information, unsubscribe, or request deletion, email <a href="mailto:hello@muffinpanrecipes.com">hello@muffinpanrecipes.com</a>.</p>
+        <p class="about-copy"><strong>Last updated:</strong> November 28, 2026.</p>
     </main>
     <footer class="site-footer">
         <p class="site-footer__motto">The struggle is the story.</p>
@@ -395,6 +399,7 @@ def render_home(recipes: list[dict]) -> str:
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     {GA4_TAG}
+    {CLARITY_TAG}
 
     <title>{_HOME_TITLE}</title>
     <meta name="description" content="{html.escape(_HOME_DESCRIPTION)}">
