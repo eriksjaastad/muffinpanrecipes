@@ -21,13 +21,13 @@
       })(window, document, "clarity", "script", "zkh9rstfxq");
       window.clarity("consentv2", {ad_Storage: "denied", analytics_Storage: "denied"});
     </script>
-    <title>Loaf to Muffin Converter | Muffin Pan Recipes</title>
-    <meta name="description" content="Convert a loaf or quick-bread recipe into standard or mini muffins: estimated yield, batter per cup, oven temperature, and bake time.">
+    <title>Quick Bread to Muffin Planner | Muffin Pan Recipes</title>
+    <meta name="description" content="Plan a quick-bread recipe as approximate standard muffin yield and bake time from its prepared batter volume.">
     <link rel="canonical" href="https://muffinpanrecipes.com/muffin-converter">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://muffinpanrecipes.com/muffin-converter">
-    <meta property="og:title" content="Loaf to Muffin Converter | Muffin Pan Recipes">
-    <meta property="og:description" content="Convert a loaf or quick-bread recipe into standard or mini muffins.">
+    <meta property="og:title" content="Quick Bread to Muffin Planner | Muffin Pan Recipes">
+    <meta property="og:description" content="Plan a quick-bread recipe as approximate standard muffin yield and bake time from its prepared batter volume.">
     <link rel="stylesheet" href="/assets/site.css">
     <style>
         .converter-form { display: grid; gap: 1rem; max-width: 36rem; margin: 2rem auto; }
@@ -35,11 +35,11 @@
         .converter-form legend { font-weight: 600; padding: 0 0.25rem; }
         .converter-field { display: grid; gap: 0.25rem; margin-bottom: 0.75rem; }
         .converter-field:last-child { margin-bottom: 0; }
-        .converter-field input { font: inherit; padding: 0.5rem 0.6rem; border: 1px solid var(--gray-400, #a1a1aa); border-radius: 0.375rem; max-width: 12rem; }
-        .converter-field input:focus-visible, .converter-form button:focus-visible { outline: 3px solid var(--terracotta, #b4532a); outline-offset: 2px; }
+        .converter-field input, .converter-field select { font: inherit; padding: 0.5rem 0.6rem; border: 1px solid var(--gray-400, #a1a1aa); border-radius: 0.375rem; max-width: 18rem; }
+        .converter-field input:focus-visible, .converter-field select:focus-visible, .converter-form button:focus-visible { outline: 3px solid var(--terracotta, #b4532a); outline-offset: 2px; }
         .converter-hint { font-size: 0.875rem; color: var(--gray-700, #3f3f46); margin: 0; }
         .converter-form button { font: inherit; font-weight: 600; padding: 0.6rem 1.2rem; border-radius: 0.375rem; border: 0; background: var(--gray-900, #18181b); color: #fff; cursor: pointer; justify-self: start; }
-        .converter-field input[aria-invalid="true"] { border-color: #991b1b; border-width: 2px; }
+        .converter-field input[aria-invalid="true"], .converter-field select[aria-invalid="true"] { border-color: #991b1b; border-width: 2px; }
         .converter-error { color: #991b1b; font-weight: 600; min-height: 1.5rem; }
         .converter-results table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
         .converter-results th, .converter-results td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--gray-300, #d4d4d8); vertical-align: top; }
@@ -52,58 +52,54 @@
     <main class="site-main">
         <div class="page-head">
             <p class="page-head__eyebrow">A standalone tool</p>
-            <h1 class="page-head__title">Loaf to muffin converter</h1>
-            <p class="page-head__sub">Turn a loaf or quick-bread recipe into standard or mini muffins. Enter your loaf pan and bake settings, and get estimates for yield, batter per cup, oven temperature, and bake time.</p>
+            <h1 class="page-head__title">Quick bread to standard muffin planner</h1>
+            <p class="page-head__sub">Plan a quick-bread recipe as standard muffins. Start with the prepared batter volume, then choose a supported oven schedule for an approximate yield and bake window.</p>
         </div>
 
         <form id="converter-form" class="converter-form" novalidate>
             <fieldset>
-                <legend>Loaf pan inside size (inches)</legend>
+                <legend>Your quick-bread batter</legend>
                 <div class="converter-field">
-                    <label for="pan-length">Length</label>
-                    <input id="pan-length" type="number" inputmode="decimal" step="any" min="5" max="12" value="8.5" aria-describedby="pan-hint">
+                    <label for="batter-cups">Prepared batter (cups)</label>
+                    <input id="batter-cups" type="number" inputmode="decimal" step="0.01" min="0.34" value="4" aria-describedby="batter-hint">
                 </div>
-                <div class="converter-field">
-                    <label for="pan-width">Width</label>
-                    <input id="pan-width" type="number" inputmode="decimal" step="any" min="2" max="6" value="4.5">
-                </div>
-                <div class="converter-field">
-                    <label for="pan-depth">Depth</label>
-                    <input id="pan-depth" type="number" inputmode="decimal" step="any" min="1" max="4" value="2.5">
-                </div>
-                <p id="pan-hint" class="converter-hint">The default, 8.5 × 4.5 × 2.5 in, is the inside of a common 9 × 5 in loaf pan. Measure the inside, not the outside.</p>
+                <p id="batter-hint" class="converter-hint">Measure the mixed batter before portioning. Four cups is a useful starting point when a quick-bread recipe does not give a volume.</p>
             </fieldset>
             <fieldset>
-                <legend>The loaf recipe</legend>
+                <legend>Oven schedule</legend>
                 <div class="converter-field">
-                    <label for="loaf-oven">Oven temperature (°F)</label>
-                    <input id="loaf-oven" type="number" inputmode="numeric" step="any" min="250" max="450" value="350">
+                    <label for="oven-temperature">Temperature and quick-bread muffin schedule</label>
+                    <select id="oven-temperature" aria-describedby="oven-hint">
+                        <option value="350">350°F — about 30 minutes</option>
+                        <option value="375">375°F — 23–28 minutes</option>
+                        <option value="400">400°F — 20–25 minutes</option>
+                    </select>
                 </div>
-                <div class="converter-field">
-                    <label for="loaf-minutes">Loaf bake time (minutes)</label>
-                    <input id="loaf-minutes" type="number" inputmode="numeric" step="any" min="30" max="120" value="60">
-                </div>
+                <p id="oven-hint" class="converter-hint">These are supported planning schedules for standard muffins converted from quick bread.</p>
             </fieldset>
-            <button type="submit">Convert</button>
+            <button type="submit">Plan my muffins</button>
             <p id="converter-error" class="converter-error" role="alert"></p>
         </form>
 
         <section id="converter-results" class="converter-results" aria-live="polite" aria-labelledby="results-heading" hidden>
-            <h2 id="results-heading" tabindex="-1">Estimates</h2>
-            <p>The loaf batter comes to about <strong id="loaf-cups"></strong>.</p>
+            <h2 id="results-heading" tabindex="-1">Approximate plan</h2>
+            <p>Your prepared batter: <strong id="batter-cups-result"></strong>.</p>
             <table>
                 <thead>
-                    <tr><th scope="col">Estimate</th><th scope="col">Standard muffins</th><th scope="col">Mini muffins</th></tr>
+                    <tr><th scope="col">Estimate</th><th scope="col">Standard muffins</th></tr>
                 </thead>
                 <tbody>
-                    <tr><th scope="row">Yield</th><td id="standard-yield"></td><td id="mini-yield"></td></tr>
-                    <tr><th scope="row">Batter per cup</th><td id="standard-batter"></td><td id="mini-batter"></td></tr>
-                    <tr><th scope="row">Bake time</th><td id="standard-time"></td><td id="mini-time"></td></tr>
-                    <tr><th scope="row">Start checking</th><td id="standard-check"></td><td id="mini-check"></td></tr>
+                    <tr><th scope="row">Yield</th><td id="standard-yield"></td></tr>
+                    <tr><th scope="row">Portion</th><td id="standard-batter"></td></tr>
+                    <tr><th scope="row">Bake time</th><td id="standard-time"></td></tr>
+                    <tr><th scope="row">Start checking</th><td id="standard-check"></td></tr>
                 </tbody>
             </table>
-            <p><strong>Oven:</strong> <span id="oven-main"></span>. <span id="oven-lower"></span>.</p>
-            <p class="converter-caveat"><strong>Recipe chemistry caveat:</strong> this converter changes only pan size and bake time. It does not change the leavening, sugar, fat, or egg, so muffins made from a loaf recipe can dome, sink, or dry out. Yield, batter, and bake ranges are planning estimates, not tested results. Check doneness with a toothpick: it should come out clean or with a few moist crumbs, and start checking at the time shown.</p>
+            <p><strong>Oven:</strong> <span id="oven-main"></span>.</p>
+            <p>Fill each well about three-quarters to nearly full, portion consistently, and start checking at the low end of the window. A center toothpick should come out with no wet batter.</p>
+            <p class="converter-caveat"><strong>Recipe chemistry still matters:</strong> this planner does not change the leavening, sugar, fat, or egg in the original quick-bread recipe. Those ratios can make the muffins dome, sink, dry out, or bake with a different crumb, so treat this as a starting plan rather than a tested rewrite.</p>
+            <p class="converter-caveat"><strong>Keep the estimate approximate:</strong> a four-cup quick-bread recipe makes about 12 standard muffins, but the size of each muffin cavity varies, so your count and portion may differ. This planner is for quick breads and standard muffins only; it does not replace recipe-specific judgment.</p>
+            <p>Further guidance: <a href="https://www.kingarthurbaking.com/blog/2015/09/27/make-muffins-quick-bread-recipe" rel="noopener">King Arthur Baking: How to make muffins from a quick bread recipe</a> and <a href="https://www.nordicware.com/how-to-choose-the-best-muffin-pan/" rel="noopener">Nordic Ware: How to Choose the Best Muffin Pan</a>.</p>
         </section>
     </main>
     <footer class="site-footer">

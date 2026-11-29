@@ -1,97 +1,93 @@
 /*
- * Loaf-to-muffin converter for /muffin-converter.
+ * Quick-bread-to-standard-muffin planner for /muffin-converter.
  *
- * Pure calculation first (convertLoafToMuffins) so tests/js can exercise it
- * with Node's built-in test runner. The DOM wiring at the bottom runs only in
- * a browser. Every constant below is a planning estimate, not a tested result;
- * the page says so. Change them here, not in the page, and keep the HTML
- * min/max attributes in step with LIMITS.
+ * The planner starts with the recipe's prepared batter volume instead of
+ * guessing from pan dimensions. Its yield and bake schedule are planning
+ * estimates; the pan's cavity size and the batter's doneness determine the
+ * actual result.
  */
 (function () {
   'use strict';
 
-  var CUBIC_INCHES_PER_CUP = 14.4375; // 236.588 mL / 16.387 mL per in^3
-  var LOAF_FILL_FRACTION = 2 / 3; // share of a loaf pan that quick-bread batter fills
-  var LOWER_BY_F = 25; // suggested drop when muffin tops brown before the centers set
-
-  // Accepted inputs (inclusive). Pans outside these are not loaf pans, loaf
-  // bakes outside these do not map onto a muffin bake, and the oven floor keeps
-  // the lower fallback (oven minus LOWER_BY_F) at or above 200 F.
+  var PORTION_CUPS = 1 / 3;
   var LIMITS = {
-    lengthIn: { id: 'pan-length', label: 'Loaf pan length', range: [5, 12], unit: 'in' },
-    widthIn: { id: 'pan-width', label: 'Loaf pan width', range: [2, 6], unit: 'in' },
-    depthIn: { id: 'pan-depth', label: 'Loaf pan depth', range: [1, 4], unit: 'in' },
-    ovenF: { id: 'loaf-oven', label: 'Loaf oven temperature', range: [250, 450], unit: '°F' },
-    loafMinutes: { id: 'loaf-minutes', label: 'Loaf bake time', range: [30, 120], unit: 'minutes' }
+    batterCups: { id: 'batter-cups', label: 'Prepared batter', unit: 'cups' }
   };
+  var OVEN_SCHEDULES = {
+    350: { lowMinutes: 30, highMinutes: 30, timeLabel: 'about 30 minutes' },
+    375: { lowMinutes: 23, highMinutes: 28, timeLabel: '23–28 minutes' },
+    400: { lowMinutes: 20, highMinutes: 25, timeLabel: '20–25 minutes' }
+  };
+  var OVEN_OPTIONS = [350, 375, 400];
 
-  // Ceilings stop a long loaf bake from producing a multi-dozen-minute muffin
-  // window. Each sits above the 60-minute loaf output, so the default is
-  // unchanged, and the check ceiling stays below the bake ceiling.
-  var STANDARD = {
-    label: 'Standard',
-    batterPerCupCups: 1 / 3, // ~2/3 of an assumed 1/2-cup cup
-    batterPerCupLabel: '1/3 cup',
-    bakeFractionLow: 0.3,
-    bakeFractionHigh: 0.4,
-    checkAtMaxMinutes: 20, // standard muffins usually set in 18-25 min
-    bakeMinutesMax: 25
-  };
-  var MINI = {
-    label: 'Mini',
-    batterPerCupCups: 1 / 12, // 1 1/3 tbsp: two-thirds fill of an assumed ~2 tbsp mini well
-    batterPerCupLabel: '1 1/3 tbsp (1/12 cup)',
-    bakeFractionLow: 0.2,
-    bakeFractionHigh: 0.3,
-    checkAtMaxMinutes: 12, // mini muffins usually set in 10-15 min
-    bakeMinutesMax: 18
-  };
-
-  function isInRange(value, range) {
-    return typeof value === 'number' && Number.isFinite(value) && value >= range[0] && value <= range[1];
+  function isPositiveNumber(value) {
+    return typeof value === 'number' && Number.isFinite(value) &&
+      value > 0;
   }
 
-  function muffinsFor(size, loafBatterCups, loafMinutes) {
-    var count = Math.floor(loafBatterCups / size.batterPerCupCups);
-    return {
-      label: size.label,
-      yieldCount: count,
-      batterPerCupLabel: size.batterPerCupLabel,
-      checkAtMinutes: Math.min(Math.round(size.bakeFractionLow * loafMinutes), size.checkAtMaxMinutes),
-      bakeMinutesHigh: Math.min(Math.round(size.bakeFractionHigh * loafMinutes), size.bakeMinutesMax)
-    };
+  function isSupportedOven(value) {
+    return OVEN_OPTIONS.indexOf(value) !== -1;
   }
 
   /**
-   * @param {{lengthIn:number, widthIn:number, depthIn:number, ovenF:number, loafMinutes:number}} input
-   * @returns {{ok:true, loafBatterCups:number, ovenF:number, lowerOvenF:number,
-   *            standard:object, mini:object} | {ok:false, field:string, error:string}}
+   * @param {{batterCups:number, ovenF:number}} input
+   * @returns {{ok:true, batterCups:number, ovenF:number, yieldCount:number,
+   *            portionCups:number, portionLabel:string, bakeMinutesLow:number,
+   *            bakeMinutesHigh:number, bakeTimeLabel:string} |
+   *            {ok:false, field:string, error:string}}
    */
-  function convertLoafToMuffins(input) {
-    var keys = Object.keys(LIMITS);
-    for (var i = 0; i < keys.length; i++) {
-      var limit = LIMITS[keys[i]];
-      if (!isInRange(input && input[keys[i]], limit.range)) {
-        return {
-          ok: false,
-          field: limit.id,
-          error: limit.label + ' must be ' + limit.range[0] + '–' + limit.range[1] + ' ' + limit.unit + '.'
-        };
-      }
+  function convertQuickBreadToMuffins(input) {
+    var batterCups = input && input.batterCups;
+    if (!isPositiveNumber(batterCups)) {
+      return {
+        ok: false,
+        field: LIMITS.batterCups.id,
+        error: LIMITS.batterCups.label + ' must be greater than 0 ' + LIMITS.batterCups.unit + '.'
+      };
+    }
+    if (batterCups < PORTION_CUPS) {
+      return {
+        ok: false,
+        field: LIMITS.batterCups.id,
+        error: LIMITS.batterCups.label + ' must be at least 1/3 cup to plan one standard muffin.'
+      };
+    }
+    if (!isSupportedOven(input && input.ovenF)) {
+      return {
+        ok: false,
+        field: 'oven-temperature',
+        error: 'Oven temperature must be 350, 375, or 400 °F.'
+      };
     }
 
-    var loafBatterCups = (input.lengthIn * input.widthIn * input.depthIn * LOAF_FILL_FRACTION) / CUBIC_INCHES_PER_CUP;
+    var yieldCount = Math.floor((batterCups / PORTION_CUPS) + Number.EPSILON);
+    if (!Number.isSafeInteger(yieldCount)) {
+      return {
+        ok: false,
+        field: LIMITS.batterCups.id,
+        error: LIMITS.batterCups.label + ' is too large to calculate safely.'
+      };
+    }
+
+    var schedule = OVEN_SCHEDULES[input.ovenF];
     return {
       ok: true,
-      loafBatterCups: loafBatterCups,
+      batterCups: batterCups,
       ovenF: input.ovenF,
-      lowerOvenF: input.ovenF - LOWER_BY_F,
-      standard: muffinsFor(STANDARD, loafBatterCups, input.loafMinutes),
-      mini: muffinsFor(MINI, loafBatterCups, input.loafMinutes)
+      yieldCount: Math.max(1, yieldCount),
+      portionCups: PORTION_CUPS,
+      portionLabel: 'about 1/3 cup per well',
+      bakeMinutesLow: schedule.lowMinutes,
+      bakeMinutesHigh: schedule.highMinutes,
+      bakeTimeLabel: schedule.timeLabel
     };
   }
 
-  var api = { convertLoafToMuffins: convertLoafToMuffins, LIMITS: LIMITS };
+  var api = {
+    convertQuickBreadToMuffins: convertQuickBreadToMuffins,
+    LIMITS: LIMITS,
+    OVEN_OPTIONS: OVEN_OPTIONS
+  };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
@@ -109,18 +105,11 @@
       var resultsHeading = document.getElementById('results-heading');
       if (!form) return;
 
-      function field(id) {
-        return Number(document.getElementById(id).value);
-      }
-
       form.addEventListener('submit', function (event) {
         event.preventDefault();
-        var result = convertLoafToMuffins({
-          lengthIn: field('pan-length'),
-          widthIn: field('pan-width'),
-          depthIn: field('pan-depth'),
-          ovenF: field('loaf-oven'),
-          loafMinutes: field('loaf-minutes')
+        var result = convertQuickBreadToMuffins({
+          batterCups: Number(document.getElementById('batter-cups').value),
+          ovenF: Number(document.getElementById('oven-temperature').value)
         });
         form.querySelectorAll('[aria-invalid]').forEach(function (el) {
           el.removeAttribute('aria-invalid');
@@ -142,17 +131,12 @@
       }
 
       function renderResults(result) {
-        setCell('loaf-cups', result.loafBatterCups.toFixed(1) + ' cups');
-        [['standard', result.standard], ['mini', result.mini]].forEach(function (pair) {
-          var key = pair[0];
-          var size = pair[1];
-          setCell(key + '-yield', 'About ' + size.yieldCount + ' muffins');
-          setCell(key + '-batter', size.batterPerCupLabel);
-          setCell(key + '-time', size.checkAtMinutes + '–' + size.bakeMinutesHigh + ' min');
-          setCell(key + '-check', 'Start checking at ' + size.checkAtMinutes + ' min');
-        });
-        setCell('oven-main', 'Bake at ' + result.ovenF + '°F (same as the loaf)');
-        setCell('oven-lower', 'If tops brown before the centers set, lower to ' + result.lowerOvenF + '°F');
+        setCell('batter-cups-result', result.batterCups.toFixed(2).replace(/\.00$/, '') + ' cups');
+        setCell('standard-yield', 'About ' + result.yieldCount + ' standard muffins');
+        setCell('standard-batter', result.portionLabel);
+        setCell('standard-time', result.bakeTimeLabel);
+        setCell('standard-check', 'Start checking at ' + result.bakeMinutesLow + ' min');
+        setCell('oven-main', 'Bake at ' + result.ovenF + '°F');
       }
     });
   }
