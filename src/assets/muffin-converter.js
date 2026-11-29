@@ -25,19 +25,26 @@
     loafMinutes: { id: 'loaf-minutes', label: 'Loaf bake time', range: [30, 120], unit: 'minutes' }
   };
 
+  // Ceilings stop a long loaf bake from producing a multi-dozen-minute muffin
+  // window. Each sits above the 60-minute loaf output, so the default is
+  // unchanged, and the check ceiling stays below the bake ceiling.
   var STANDARD = {
     label: 'Standard',
     batterPerCupCups: 1 / 3, // ~2/3 of an assumed 1/2-cup cup
     batterPerCupLabel: '1/3 cup',
     bakeFractionLow: 0.3,
-    bakeFractionHigh: 0.4
+    bakeFractionHigh: 0.4,
+    checkAtMaxMinutes: 20, // standard muffins usually set in 18-25 min
+    bakeMinutesMax: 25
   };
   var MINI = {
     label: 'Mini',
     batterPerCupCups: 1 / 12, // 1 1/3 tbsp: two-thirds fill of an assumed ~2 tbsp mini well
     batterPerCupLabel: '1 1/3 tbsp (1/12 cup)',
     bakeFractionLow: 0.2,
-    bakeFractionHigh: 0.3
+    bakeFractionHigh: 0.3,
+    checkAtMaxMinutes: 12, // mini muffins usually set in 10-15 min
+    bakeMinutesMax: 18
   };
 
   function isInRange(value, range) {
@@ -50,8 +57,8 @@
       label: size.label,
       yieldCount: count,
       batterPerCupLabel: size.batterPerCupLabel,
-      checkAtMinutes: Math.round(size.bakeFractionLow * loafMinutes),
-      bakeMinutesHigh: Math.round(size.bakeFractionHigh * loafMinutes)
+      checkAtMinutes: Math.min(Math.round(size.bakeFractionLow * loafMinutes), size.checkAtMaxMinutes),
+      bakeMinutesHigh: Math.min(Math.round(size.bakeFractionHigh * loafMinutes), size.bakeMinutesMax)
     };
   }
 

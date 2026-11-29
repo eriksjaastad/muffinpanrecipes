@@ -28,13 +28,23 @@ test('oven guidance keeps the loaf temperature; lowest accepted oven keeps the f
   assert.equal(convertLoafToMuffins({ ...DEFAULT_PAN, ovenF: 250 }).lowerOvenF, 225);
 });
 
-test('shortest and longest accepted loaf bakes give muffin times above zero and under an hour', () => {
+test('shortest accepted loaf bake gives muffin times above zero', () => {
   const shortest = convertLoafToMuffins({ ...DEFAULT_PAN, loafMinutes: 30 });
   assert.equal(shortest.mini.checkAtMinutes, 6); // 0.2 x 30, not a zero-minute check
   assert.equal(shortest.mini.bakeMinutesHigh, 9); // 0.3 x 30
+});
 
-  const longest = convertLoafToMuffins({ ...DEFAULT_PAN, loafMinutes: 120 });
-  assert.equal(longest.standard.bakeMinutesHigh, 48); // 0.4 x 120, not multi-hour
+test('90 and 120 minute loaf bakes stay within muffin ceilings, with check before bake end', () => {
+  for (const loafMinutes of [90, 120]) {
+    const result = convertLoafToMuffins({ ...DEFAULT_PAN, loafMinutes });
+    assert.equal(result.standard.checkAtMinutes, 20, `standard check at ${loafMinutes}`); // capped from 0.3 x loaf
+    assert.equal(result.standard.bakeMinutesHigh, 25, `standard bake at ${loafMinutes}`); // capped from 0.4 x loaf
+    assert.equal(result.mini.checkAtMinutes, 12, `mini check at ${loafMinutes}`); // capped from 0.2 x loaf
+    assert.equal(result.mini.bakeMinutesHigh, 18, `mini bake at ${loafMinutes}`); // capped from 0.3 x loaf
+    for (const size of [result.standard, result.mini]) {
+      assert.ok(size.checkAtMinutes < size.bakeMinutesHigh, `${loafMinutes}: check before bake end`);
+    }
+  }
 });
 
 test('values outside the accepted ranges are rejected and name their field', () => {
