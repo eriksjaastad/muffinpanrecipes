@@ -1,8 +1,7 @@
-"""Runs the Node behavior tests for the /muffin-converter planner.
+"""Runs the Node behavior tests for the muffin-pan portion planner.
 
-The quick-bread calculation lives in src/assets/muffin-converter.js and is
-tested with Node's built-in runner (tests/js/), so pytest is the Python gate
-that runs it.
+The calculation lives in src/assets/muffin-converter.js and is tested with
+Node's built-in runner (tests/js/), so pytest is the Python gate that runs it.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_quick_bread_muffin_converter_js_behavior() -> None:
+def test_muffin_pan_portion_planner_js_behavior() -> None:
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed; muffin-converter JS tests did not run")

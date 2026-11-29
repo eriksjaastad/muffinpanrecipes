@@ -1,9 +1,4 @@
-"""Browser tests for /muffin-converter: quick-bread planning behavior.
-
-Serves the real src/ files from a local ThreadingHTTPServer, the same pattern as
-test_homepage_hero.py, and aborts every other origin (the page loads GTM and
-Clarity). Run with scripts/test_browser.sh.
-"""
+"""Browser tests for the muffin-pan portion planner."""
 
 from __future__ import annotations
 
@@ -61,90 +56,204 @@ def converter_url():
 
 
 def _open(page: Page, base: str) -> None:
-    # Abort third-party tags (GTM, Clarity) so the page loads only from the local server.
     page.route(lambda url: not url.startswith(base), lambda route: route.abort())
     page.goto(f"{base}/muffin-converter")
 
 
-def test_form_uses_batter_volume_and_supported_schedule(page: Page, converter_url: str) -> None:
-    _open(page, converter_url)
-    expect(page.locator("#batter-cups")).to_have_attribute("min", "0.34")
-    expect(page.locator("#oven-temperature option")).to_have_count(3)
-    expect(page.locator("body")).not_to_contain_text("Loaf pan inside size")
-    expect(page.locator("body")).not_to_contain_text("mini")
+def _submit(page: Page) -> None:
+    page.get_by_role("button", name="Plan portions").click()
 
 
-def test_default_submit_shows_approximate_plan_and_focuses_heading(
+def test_form_exposes_independent_family_pan_capacity_and_count_choices(
     page: Page, converter_url: str
 ) -> None:
     _open(page, converter_url)
-    results = page.locator("#converter-results")
-    expect(results).to_be_hidden()
-
-    page.get_by_role("button", name="Plan my muffins").click()
-
-    expect(results).to_be_visible()
-    expect(page.locator("#results-heading")).to_be_focused()
-    expect(page.locator("#batter-cups-result")).to_have_text("4 cups")
-    expect(page.locator("#standard-yield")).to_have_text("About 12 standard muffins")
-    expect(page.locator("#standard-batter")).to_have_text("about 1/3 cup per well")
-    expect(page.locator("#standard-time")).to_have_text("about 30 minutes")
-    expect(page.locator("#standard-check")).to_have_text("Start checking at 30 min")
-    expect(page.locator("#oven-main")).to_have_text("Bake at 350°F")
+    expect(page.locator("#recipe-family option")).to_have_count(3)
+    expect(page.locator("#pan-preset option")).to_have_count(6)
+    expect(page.locator("#cavity-count-preset option")).to_have_count(6)
+    expect(page.locator("#mixture-cups")).to_be_visible()
+    expect(page.locator("#recipe-pan-fields")).to_be_hidden()
+    expect(page.locator("#capacity-hint")).to_contain_text("vary by manufacturer")
 
 
-@pytest.mark.parametrize(
-    ("oven", "time", "check"),
-    [("375", "23–28 minutes", "23"), ("400", "20–25 minutes", "20")],
-)
-def test_supported_schedule_updates_bake_window(
-    page: Page, converter_url: str, oven: str, time: str, check: str
-) -> None:
-    _open(page, converter_url)
-    page.locator("#oven-temperature").select_option(oven)
-    page.get_by_role("button", name="Plan my muffins").click()
-
-    expect(page.locator("#standard-time")).to_have_text(time)
-    expect(page.locator("#standard-check")).to_have_text(f"Start checking at {check} min")
-
-
-def test_batter_volume_outside_range_shows_error_and_hides_results(
+def test_default_measured_plan_reports_complete_portions_trays_and_remainder(
     page: Page, converter_url: str
 ) -> None:
     _open(page, converter_url)
-    page.get_by_role("button", name="Plan my muffins").click()
+    _submit(page)
+
     expect(page.locator("#converter-results")).to_be_visible()
+    expect(page.locator("#results-heading")).to_be_focused()
+    expect(page.locator("#mixture-result")).to_have_text("Measured 4 cups")
+    expect(page.locator("#complete-portions")).to_have_text("12")
+    expect(page.locator("#full-trays")).to_have_text("1")
+    expect(page.locator("#partial-tray")).to_have_text("None")
+    expect(page.locator("#remainder")).to_have_text("0 cups")
+    expect(page.locator("#portion-result")).to_have_text("0.333 cups per well")
 
-    page.locator("#batter-cups").fill("0")
-    page.get_by_role("button", name="Plan my muffins").click()
 
-    expect(page.locator("#converter-error")).to_have_text("Prepared batter must be greater than 0 cups.")
-    expect(page.locator("#batter-cups")).to_have_attribute("aria-invalid", "true")
+def test_recipe_pan_mode_labels_capacity_times_fill_as_an_estimate(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#source-mode").select_option("recipePan")
+    expect(page.locator("#recipe-pan-fields")).to_be_visible()
+    expect(page.locator("#measured-source-fields")).to_be_hidden()
+    _submit(page)
+
+    expect(page.locator("#mixture-result")).to_have_text("Estimated 4 cups")
+    expect(page.locator("#complete-portions")).to_have_text("12")
+    expect(page.locator("#recipe-pan-fields")).to_contain_text(
+        "nominal brim capacity × the fill fraction"
+    )
+
+
+def test_custom_measured_well_and_cavity_count_drive_partial_tray_math(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#pan-preset").select_option("custom")
+    page.locator("#pan-capacity").fill("0.4")
+    page.locator("#portion-cups").fill("0.3")
+    page.locator("#cavity-count-preset").select_option("custom")
+    page.locator("#cavity-count").fill("8")
+    expect(page.locator("#portion-cups")).to_have_value("0.3")
+    _submit(page)
+
+    expect(page.locator("#complete-portions")).to_have_text("13")
+    expect(page.locator("#full-trays")).to_have_text("1")
+    expect(page.locator("#partial-tray")).to_have_text("5 wells in the final pan load")
+    expect(page.locator("#remainder")).to_have_text("0.1 cups")
+    expect(page.locator("#capacity-result")).to_have_text(
+        "0.4 cups nominal brim capacity"
+    )
+
+
+def test_custom_well_capacity_refreshes_the_family_default_portion(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#recipe-family").select_option("meat")
+    page.locator("#pan-preset").select_option("custom")
+    page.locator("#pan-capacity").fill("0.4")
+    page.locator("#pan-capacity").press("Tab")
+
+    expect(page.locator("#portion-cups")).to_have_value("0.4")
+
+
+def test_meat_selector_changes_thermometer_endpoint(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#recipe-family").select_option("meat")
+    expect(page.locator("#portion-cups")).to_have_value("0.5")
+    expect(page.locator("#meat-fields")).to_be_visible()
+    expect(page.locator("#quick-bread-fields")).to_be_hidden()
+    _submit(page)
+    expect(page.locator("#converter-error")).to_contain_text(
+        "Choose whether the mixture contains poultry"
+    )
+    page.locator("#meat-type").select_option("poultryOnly")
+    _submit(page)
+
+    expect(page.locator("#first-check")).to_contain_text("25–35 minutes")
+    expect(page.locator("#endpoint")).to_contain_text("165°F")
+
+    page.locator("#meat-type").select_option("mixedPoultry")
+    page.get_by_role("button", name="Plan portions").click()
+    expect(page.locator("#endpoint")).to_contain_text("165°F")
+
+    page.locator("#meat-type").select_option("noPoultry")
+    page.get_by_role("button", name="Plan portions").click()
+    expect(page.locator("#endpoint")).to_contain_text("160°F")
+    expect(page.locator("#endpoint")).to_contain_text("food thermometer")
+    expect(page.locator("#endpoint")).to_contain_text("Color is not")
+
+
+def test_quick_bread_nonstandard_pan_does_not_extrapolate_time(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#pan-preset").select_option("jumbo")
+    expect(page.locator("#quick-bread-fields")).to_be_hidden()
+    _submit(page)
+
+    expect(page.locator("#first-check")).to_contain_text(
+        "reviewed schedules support standard wells only"
+    )
+    expect(page.locator("#endpoint")).to_contain_text("few moist crumbs")
+    expect(page.locator("#guidance-caveat")).to_contain_text(
+        "leavening, sugar, fat, or egg"
+    )
+
+
+def test_generic_mixture_has_no_invented_cooking_time(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#recipe-family").select_option("generic")
+    _submit(page)
+
+    expect(page.locator("#first-check")).to_contain_text(
+        "No cooking time is estimated"
+    )
+    expect(page.locator("#guidance-caveat")).to_contain_text(
+        "does not subtract an invented crust volume"
+    )
+
+
+def test_portion_cannot_exceed_measured_well_capacity(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#portion-cups").fill("0.6")
+    _submit(page)
+
+    expect(page.locator("#converter-error")).to_have_text(
+        "Portion per well must be at least 0.001 cup and no more than the well’s brim capacity."
+    )
+    expect(page.locator("#portion-cups")).to_have_attribute("aria-invalid", "true")
     expect(page.locator("#converter-results")).to_be_hidden()
 
 
-def test_less_than_one_portion_is_rejected(page: Page, converter_url: str) -> None:
+def test_subminimum_measured_mixture_fails_in_calculation_layer(
+    page: Page, converter_url: str
+) -> None:
     _open(page, converter_url)
-    page.locator("#batter-cups").fill("0.25")
-    page.get_by_role("button", name="Plan my muffins").click()
+    page.locator("#mixture-cups").fill("0.0001")
+    _submit(page)
 
-    expect(page.locator("#converter-error")).to_have_text(
-        "Prepared batter must be at least 1/3 cup to plan one standard muffin."
+    expect(page.locator("#converter-error")).to_contain_text("at least 0.001")
+    expect(page.locator("#mixture-cups")).to_have_attribute("aria-invalid", "true")
+    expect(page.locator("#converter-results")).to_be_hidden()
+
+
+def test_subminimum_custom_source_pan_fails_in_calculation_layer(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#source-mode").select_option("recipePan")
+    page.locator("#source-pan").select_option("custom")
+    page.locator("#source-pan-capacity").fill("0.0001")
+    _submit(page)
+
+    expect(page.locator("#converter-error")).to_contain_text("at least 0.001")
+    expect(page.locator("#source-pan-capacity")).to_have_attribute(
+        "aria-invalid", "true"
     )
     expect(page.locator("#converter-results")).to_be_hidden()
 
 
-def test_results_include_authoritative_source_links_and_method_caveats(
+def test_results_preserve_source_links_and_capacity_disclosure(
     page: Page, converter_url: str
 ) -> None:
     _open(page, converter_url)
-    page.get_by_role("button", name="Plan my muffins").click()
+    _submit(page)
     results = page.locator("#converter-results")
 
-    expect(results).to_contain_text("three-quarters to nearly full")
-    expect(results).to_contain_text("no wet batter")
-    expect(results).to_contain_text("cavity")
-    expect(results).to_contain_text("does not change the leavening, sugar, fat, or egg")
-    expect(results).to_contain_text("dome, sink, dry out")
+    expect(results).to_contain_text("marketing labels")
     expect(results.locator('a[href*="kingarthurbaking.com"]')).to_have_count(1)
     expect(results.locator('a[href*="nordicware.com"]')).to_have_count(1)
+    expect(results.locator('a[href*="wilton.com"]')).to_have_count(1)
+    expect(results.locator('a[href*="bakingresources.com"]')).to_have_count(1)
+    expect(results.locator('a[href*="foodsafety.gov"]')).to_have_count(1)

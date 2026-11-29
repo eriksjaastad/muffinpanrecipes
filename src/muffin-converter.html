@@ -9,7 +9,6 @@
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
-
       gtag('config', 'G-05P73D3237');
     </script>
     <!-- Microsoft Clarity (cookieless; Strict masking) -->
@@ -21,29 +20,30 @@
       })(window, document, "clarity", "script", "zkh9rstfxq");
       window.clarity("consentv2", {ad_Storage: "denied", analytics_Storage: "denied"});
     </script>
-    <title>Quick Bread to Muffin Planner | Muffin Pan Recipes</title>
-    <meta name="description" content="Plan a quick-bread recipe as approximate standard muffin yield and bake time from its prepared batter volume.">
+    <title>Recipe-to-Muffin-Pan Converter | Muffin Pan Recipes</title>
+    <meta name="description" content="Convert meatloaf, quick bread, and other prepared recipes into mini, standard, jumbo, deep, muffin-top, or measured custom muffin pans.">
     <link rel="canonical" href="https://muffinpanrecipes.com/muffin-converter">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://muffinpanrecipes.com/muffin-converter">
-    <meta property="og:title" content="Quick Bread to Muffin Planner | Muffin Pan Recipes">
-    <meta property="og:description" content="Plan a quick-bread recipe as approximate standard muffin yield and bake time from its prepared batter volume.">
+    <meta property="og:title" content="Recipe-to-Muffin-Pan Converter | Muffin Pan Recipes">
+    <meta property="og:description" content="Convert a prepared recipe into portions for the muffin pan actually on your counter.">
     <link rel="stylesheet" href="/assets/site.css">
     <style>
-        .converter-form { display: grid; gap: 1rem; max-width: 36rem; margin: 2rem auto; }
+        [hidden] { display: none !important; }
+        .converter-form { display: grid; gap: 1rem; max-width: 40rem; margin: 2rem auto; }
         .converter-form fieldset { border: 1px solid var(--gray-300, #d4d4d8); border-radius: 0.5rem; padding: 1rem; }
         .converter-form legend { font-weight: 600; padding: 0 0.25rem; }
         .converter-field { display: grid; gap: 0.25rem; margin-bottom: 0.75rem; }
         .converter-field:last-child { margin-bottom: 0; }
-        .converter-field input, .converter-field select { font: inherit; padding: 0.5rem 0.6rem; border: 1px solid var(--gray-400, #a1a1aa); border-radius: 0.375rem; max-width: 18rem; }
+        .converter-field input, .converter-field select { font: inherit; padding: 0.5rem 0.6rem; border: 1px solid var(--gray-400, #a1a1aa); border-radius: 0.375rem; max-width: 22rem; }
         .converter-field input:focus-visible, .converter-field select:focus-visible, .converter-form button:focus-visible { outline: 3px solid var(--terracotta, #b4532a); outline-offset: 2px; }
-        .converter-hint { font-size: 0.875rem; color: var(--gray-700, #3f3f46); margin: 0; }
+        .converter-hint { font-size: 0.875rem; color: var(--gray-700, #3f3f46); margin: 0 0 0.75rem; }
         .converter-form button { font: inherit; font-weight: 600; padding: 0.6rem 1.2rem; border-radius: 0.375rem; border: 0; background: var(--gray-900, #18181b); color: #fff; cursor: pointer; justify-self: start; }
         .converter-field input[aria-invalid="true"], .converter-field select[aria-invalid="true"] { border-color: #991b1b; border-width: 2px; }
         .converter-error { color: #991b1b; font-weight: 600; min-height: 1.5rem; }
         .converter-results table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
         .converter-results th, .converter-results td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--gray-300, #d4d4d8); vertical-align: top; }
-        .converter-results th[scope="row"] { width: 30%; font-weight: 600; }
+        .converter-results th[scope="row"] { width: 38%; font-weight: 600; }
         .converter-caveat { font-size: 0.95rem; border-left: 3px solid var(--terracotta, #b4532a); padding-left: 1rem; }
     </style>
 </head>
@@ -52,54 +52,147 @@
     <main class="site-main">
         <div class="page-head">
             <p class="page-head__eyebrow">A standalone tool</p>
-            <h1 class="page-head__title">Quick bread to standard muffin planner</h1>
-            <p class="page-head__sub">Plan a quick-bread recipe as standard muffins. Start with the prepared batter volume, then choose a supported oven schedule for an approximate yield and bake window.</p>
+            <h1 class="page-head__title">Recipe-to-muffin-pan converter</h1>
+            <p class="page-head__sub">Turn a meatloaf, quick bread, or other prepared recipe into portions for the muffin pan you actually own. Choose the well size and cavity count separately; the converter never assumes every 12-cup pan is the same.</p>
         </div>
 
         <form id="converter-form" class="converter-form" novalidate>
             <fieldset>
-                <legend>Your quick-bread batter</legend>
+                <legend>1. Recipe and prepared amount</legend>
                 <div class="converter-field">
-                    <label for="batter-cups">Prepared batter (cups)</label>
-                    <input id="batter-cups" type="number" inputmode="decimal" step="0.01" min="0.34" value="4" aria-describedby="batter-hint">
+                    <label for="recipe-family">Recipe family</label>
+                    <select id="recipe-family">
+                        <option value="quickBread">Quick-bread batter</option>
+                        <option value="meat">Meatloaf or other ground-meat mixture</option>
+                        <option value="generic">Generic prepared mixture</option>
+                    </select>
                 </div>
-                <p id="batter-hint" class="converter-hint">Measure the mixed batter before portioning. Four cups is a useful starting point when a quick-bread recipe does not give a volume.</p>
-            </fieldset>
-            <fieldset>
-                <legend>Oven schedule</legend>
                 <div class="converter-field">
-                    <label for="oven-temperature">Temperature and quick-bread muffin schedule</label>
-                    <select id="oven-temperature" aria-describedby="oven-hint">
+                    <label for="source-mode">How do you know the amount?</label>
+                    <select id="source-mode">
+                        <option value="measured">I measured the prepared mixture</option>
+                        <option value="recipePan">Estimate from the recipe’s original pan</option>
+                    </select>
+                </div>
+                <div id="measured-source-fields" class="converter-field">
+                    <label for="mixture-cups">Total prepared mixture (cups)</label>
+                    <input id="mixture-cups" type="number" inputmode="decimal" step="0.01" min="0.001" max="1000" value="4">
+                </div>
+                <p class="converter-hint">Measure the raw prepared mixture before cooking. Do not subtract a guessed “crust volume”: the crust forms during cooking, and meat mixtures also shrink.</p>
+                <div id="recipe-pan-fields" hidden>
+                    <div class="converter-field">
+                        <label for="source-pan">Original pan’s nominal brim capacity</label>
+                        <select id="source-pan">
+                            <option value="loaf85">8.5 × 4.5-inch loaf — 6 cups</option>
+                            <option value="loaf9">9 × 5-inch loaf — 8 cups</option>
+                            <option value="square8">8 × 8-inch square — 8 cups</option>
+                            <option value="square9">9 × 9-inch square — 10 cups</option>
+                            <option value="rectangle913">9 × 13-inch rectangle — 14.5 cups</option>
+                            <option value="custom">Custom brim capacity</option>
+                        </select>
+                    </div>
+                    <div id="custom-source-pan-field" class="converter-field" hidden>
+                        <label for="source-pan-capacity">Custom original pan brim capacity (cups)</label>
+                        <input id="source-pan-capacity" type="number" inputmode="decimal" step="0.01" min="0.001" max="1000" value="6">
+                    </div>
+                    <div class="converter-field">
+                        <label for="source-fill">How full is the original pan in the recipe?</label>
+                        <select id="source-fill">
+                            <option value="1/2">1/2 full</option>
+                            <option value="2/3" selected>2/3 full</option>
+                            <option value="3/4">3/4 full</option>
+                            <option value="1/1">Full</option>
+                        </select>
+                    </div>
+                    <p class="converter-hint">This is an estimate: nominal brim capacity × the fill fraction you choose. It does not assume the recipe uses the pan’s full capacity.</p>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <legend>2. Target muffin pan</legend>
+                <div class="converter-field">
+                    <label for="pan-preset">Well format and nominal brim capacity</label>
+                    <select id="pan-preset" aria-describedby="capacity-hint">
+                        <option value="mini">Mini — about 2 tbsp (0.125 cup)</option>
+                        <option value="standard" selected>Standard — about 1/2 cup</option>
+                        <option value="jumbo">Jumbo — about 1 cup</option>
+                        <option value="deep">Deep/crown — about 3/4 cup</option>
+                        <option value="muffinTop">Muffin-top — about 3 tbsp (0.188 cup)</option>
+                        <option value="custom">Custom measured well</option>
+                    </select>
+                </div>
+                <p id="capacity-hint" class="converter-hint">Preset capacities are nominal, not promises. Even “standard” wells vary by manufacturer. For the most accurate plan, fill one well with water to the rim, measure it, and choose custom.</p>
+                <div id="custom-pan-field" class="converter-field" hidden>
+                    <label for="pan-capacity">Measured brim capacity of one well (cups)</label>
+                    <input id="pan-capacity" type="number" inputmode="decimal" step="0.01" min="0.001" max="100" value="0.5">
+                </div>
+                <div class="converter-field">
+                    <label for="portion-cups">Usable portion per well (cups)</label>
+                    <input id="portion-cups" type="number" inputmode="decimal" step="0.001" min="0.001" max="100" value="0.3333" aria-describedby="portion-hint">
+                </div>
+                <p id="portion-hint" class="converter-hint">Editable because recipes and desired fill differ. Meatloaf defaults to a full well; quick-bread batter uses published scoop amounts. The portion cannot exceed the well’s brim capacity.</p>
+                <div class="converter-field">
+                    <label for="cavity-count-preset">Cavities in your pan</label>
+                    <select id="cavity-count-preset">
+                        <option value="4">4</option>
+                        <option value="6">6</option>
+                        <option value="12" selected>12</option>
+                        <option value="24">24</option>
+                        <option value="48">48</option>
+                        <option value="custom">Custom</option>
+                    </select>
+                </div>
+                <div id="custom-cavity-field" class="converter-field" hidden>
+                    <label for="cavity-count">Custom cavity count</label>
+                    <input id="cavity-count" type="number" inputmode="numeric" step="1" min="1" max="1000" value="8">
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <legend>3. Cooking guidance</legend>
+                <div id="meat-fields" class="converter-field" hidden>
+                    <label for="meat-type">Does the mixture contain poultry?</label>
+                    <select id="meat-type">
+                        <option value="" selected>Choose one</option>
+                        <option value="noPoultry">No poultry: ground beef, pork, or lamb — 160°F</option>
+                        <option value="poultryOnly">Ground chicken or turkey — 165°F</option>
+                        <option value="mixedPoultry">Mixed meats including any poultry — 165°F</option>
+                    </select>
+                </div>
+                <div id="quick-bread-fields" class="converter-field">
+                    <label for="oven-temperature">Published standard-well quick-bread schedule</label>
+                    <select id="oven-temperature">
                         <option value="350">350°F — about 30 minutes</option>
                         <option value="375">375°F — 23–28 minutes</option>
                         <option value="400">400°F — 20–25 minutes</option>
                     </select>
                 </div>
-                <p id="oven-hint" class="converter-hint">These are supported planning schedules for standard muffins converted from quick bread.</p>
+                <p class="converter-hint">Times are conservative first-check guidance only where the cited sources support the selected family and well format. They are never a doneness guarantee.</p>
             </fieldset>
-            <button type="submit">Plan my muffins</button>
+
+            <button type="submit">Plan portions</button>
             <p id="converter-error" class="converter-error" role="alert"></p>
         </form>
 
         <section id="converter-results" class="converter-results" aria-live="polite" aria-labelledby="results-heading" hidden>
-            <h2 id="results-heading" tabindex="-1">Approximate plan</h2>
-            <p>Your prepared batter: <strong id="batter-cups-result"></strong>.</p>
+            <h2 id="results-heading" tabindex="-1">Portion plan</h2>
+            <p><strong id="mixture-result"></strong> of prepared mixture.</p>
             <table>
-                <thead>
-                    <tr><th scope="col">Estimate</th><th scope="col">Standard muffins</th></tr>
-                </thead>
                 <tbody>
-                    <tr><th scope="row">Yield</th><td id="standard-yield"></td></tr>
-                    <tr><th scope="row">Portion</th><td id="standard-batter"></td></tr>
-                    <tr><th scope="row">Bake time</th><td id="standard-time"></td></tr>
-                    <tr><th scope="row">Start checking</th><td id="standard-check"></td></tr>
+                    <tr><th scope="row">Complete portions</th><td id="complete-portions"></td></tr>
+                    <tr><th scope="row">Full pan loads</th><td id="full-trays"></td></tr>
+                    <tr><th scope="row">Partial final pan load</th><td id="partial-tray"></td></tr>
+                    <tr><th scope="row">Mixture left over</th><td id="remainder"></td></tr>
+                    <tr><th scope="row">Portion per well</th><td id="portion-result"></td></tr>
+                    <tr><th scope="row">Well reference</th><td id="capacity-result"></td></tr>
                 </tbody>
             </table>
-            <p><strong>Oven:</strong> <span id="oven-main"></span>.</p>
-            <p>Fill each well about three-quarters to nearly full, portion consistently, and start checking at the low end of the window. A center toothpick should come out with no wet batter.</p>
-            <p class="converter-caveat"><strong>Recipe chemistry still matters:</strong> this planner does not change the leavening, sugar, fat, or egg in the original quick-bread recipe. Those ratios can make the muffins dome, sink, dry out, or bake with a different crumb, so treat this as a starting plan rather than a tested rewrite.</p>
-            <p class="converter-caveat"><strong>Keep the estimate approximate:</strong> a four-cup quick-bread recipe makes about 12 standard muffins, but the size of each muffin cavity varies, so your count and portion may differ. This planner is for quick breads and standard muffins only; it does not replace recipe-specific judgment.</p>
-            <p>Further guidance: <a href="https://www.kingarthurbaking.com/blog/2015/09/27/make-muffins-quick-bread-recipe" rel="noopener">King Arthur Baking: How to make muffins from a quick bread recipe</a> and <a href="https://www.nordicware.com/how-to-choose-the-best-muffin-pan/" rel="noopener">Nordic Ware: How to Choose the Best Muffin Pan</a>.</p>
+            <h3>Cooking and doneness</h3>
+            <p id="first-check"></p>
+            <p id="endpoint"></p>
+            <p id="guidance-caveat" class="converter-caveat"></p>
+            <p class="converter-caveat"><strong>Capacity varies:</strong> marketing labels such as mini, standard, and jumbo do not define one exact well volume. Measure your own well and edit the portion when precision matters.</p>
+            <p>Sources: <a href="https://www.kingarthurbaking.com/blog/2015/09/27/make-muffins-quick-bread-recipe" rel="noopener">King Arthur Baking quick-bread guidance</a>, <a href="https://www.nordicware.com/how-to-choose-the-best-muffin-pan/" rel="noopener">Nordic Ware cavity variation</a>, <a href="https://wilton.com/baking-inspiration/how-to-make-perfect-cupcakes/" rel="noopener">Wilton portion guidance</a>, <a href="https://bakingresources.com/how-to-substitute-cake-pan-sizes/" rel="noopener">Baking Resources pan-capacity chart</a>, <a href="https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures" rel="noopener">FoodSafety.gov temperatures</a>, and <a href="https://www.wakehealth.edu/stories/recipes/mini-meatloaf" rel="noopener">Wake Forest mini meatloaf guidance</a>.</p>
         </section>
     </main>
     <footer class="site-footer">
