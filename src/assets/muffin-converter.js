@@ -4,15 +4,26 @@
  * Pure calculation first (convertLoafToMuffins) so tests/js can exercise it
  * with Node's built-in test runner. The DOM wiring at the bottom runs only in
  * a browser. Every constant below is a planning estimate, not a tested result;
- * the page says so. Change them here, not in the page.
+ * the page says so. Change them here, not in the page, and keep the HTML
+ * min/max attributes in step with LIMITS.
  */
 (function () {
   'use strict';
 
   var CUBIC_INCHES_PER_CUP = 14.4375; // 236.588 mL / 16.387 mL per in^3
   var LOAF_FILL_FRACTION = 2 / 3; // share of a loaf pan that quick-bread batter fills
-  var OVEN_F_RANGE = [200, 500];
   var LOWER_BY_F = 25; // suggested drop when muffin tops brown before the centers set
+
+  // Accepted inputs (inclusive). Pans outside these are not loaf pans, loaf
+  // bakes outside these do not map onto a muffin bake, and the oven floor keeps
+  // the lower fallback (oven minus LOWER_BY_F) at or above 200 F.
+  var LIMITS = {
+    lengthIn: { id: 'pan-length', label: 'Loaf pan length', range: [5, 12], unit: 'in' },
+    widthIn: { id: 'pan-width', label: 'Loaf pan width', range: [2, 6], unit: 'in' },
+    depthIn: { id: 'pan-depth', label: 'Loaf pan depth', range: [1, 4], unit: 'in' },
+    ovenF: { id: 'loaf-oven', label: 'Loaf oven temperature', range: [250, 450], unit: '°F' },
+    loafMinutes: { id: 'loaf-minutes', label: 'Loaf bake time', range: [30, 120], unit: 'minutes' }
+  };
 
   var STANDARD = {
     label: 'Standard',
@@ -23,14 +34,14 @@
   };
   var MINI = {
     label: 'Mini',
-    batterPerCupCups: 1 / 6, // ~2/3 of an assumed 1/4-cup cup
-    batterPerCupLabel: '1/6 cup',
+    batterPerCupCups: 1 / 12, // 1 1/3 tbsp: two-thirds fill of an assumed ~2 tbsp mini well
+    batterPerCupLabel: '1 1/3 tbsp (1/12 cup)',
     bakeFractionLow: 0.2,
     bakeFractionHigh: 0.3
   };
 
-  function isPositiveNumber(value) {
-    return typeof value === 'number' && Number.isFinite(value) && value > 0;
+  function isInRange(value, range) {
+    return typeof value === 'number' && Number.isFinite(value) && value >= range[0] && value <= range[1];
   }
 
   function muffinsFor(size, loafBatterCups, loafMinutes) {
@@ -47,21 +58,22 @@
   /**
    * @param {{lengthIn:number, widthIn:number, depthIn:number, ovenF:number, loafMinutes:number}} input
    * @returns {{ok:true, loafBatterCups:number, ovenF:number, lowerOvenF:number,
-   *            standard:object, mini:object} | {ok:false, error:string}}
+   *            standard:object, mini:object} | {ok:false, field:string, error:string}}
    */
   function convertLoafToMuffins(input) {
-    var dims = [input && input.lengthIn, input && input.widthIn, input && input.depthIn];
-    if (!dims.every(isPositiveNumber)) {
-      return { ok: false, error: 'Enter a length, width and depth greater than zero for the loaf pan.' };
-    }
-    if (!isPositiveNumber(input.loafMinutes)) {
-      return { ok: false, error: 'Enter the loaf bake time in minutes.' };
-    }
-    if (!Number.isFinite(input.ovenF) || input.ovenF < OVEN_F_RANGE[0] || input.ovenF > OVEN_F_RANGE[1]) {
-      return { ok: false, error: 'Enter the loaf oven temperature in °F (' + OVEN_F_RANGE[0] + '–' + OVEN_F_RANGE[1] + ').' };
+    var keys = Object.keys(LIMITS);
+    for (var i = 0; i < keys.length; i++) {
+      var limit = LIMITS[keys[i]];
+      if (!isInRange(input && input[keys[i]], limit.range)) {
+        return {
+          ok: false,
+          field: limit.id,
+          error: limit.label + ' must be ' + limit.range[0] + '–' + limit.range[1] + ' ' + limit.unit + '.'
+        };
+      }
     }
 
-    var loafBatterCups = (dims[0] * dims[1] * dims[2] * LOAF_FILL_FRACTION) / CUBIC_INCHES_PER_CUP;
+    var loafBatterCups = (input.lengthIn * input.widthIn * input.depthIn * LOAF_FILL_FRACTION) / CUBIC_INCHES_PER_CUP;
     return {
       ok: true,
       loafBatterCups: loafBatterCups,
@@ -83,6 +95,7 @@
       var form = document.getElementById('converter-form');
       var error = document.getElementById('converter-error');
       var results = document.getElementById('converter-results');
+      var resultsHeading = document.getElementById('results-heading');
       if (!form) return;
 
       function field(id) {
@@ -98,14 +111,19 @@
           ovenF: field('loaf-oven'),
           loafMinutes: field('loaf-minutes')
         });
+        form.querySelectorAll('[aria-invalid]').forEach(function (el) {
+          el.removeAttribute('aria-invalid');
+        });
         if (!result.ok) {
           error.textContent = result.error;
+          document.getElementById(result.field).setAttribute('aria-invalid', 'true');
           results.hidden = true;
           return;
         }
         error.textContent = '';
         renderResults(result);
         results.hidden = false;
+        resultsHeading.focus();
       });
 
       function setCell(id, text) {

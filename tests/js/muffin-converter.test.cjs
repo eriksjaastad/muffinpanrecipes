@@ -4,39 +4,56 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { convertLoafToMuffins } = require('../../src/assets/muffin-converter.js');
 
-// 9 x 5 x 2.75 in loaf pan at 2/3 fill = 82.5 in^3 = 5.714 cups of batter.
-const NINE_BY_FIVE = { lengthIn: 9, widthIn: 5, depthIn: 2.75, ovenF: 350, loafMinutes: 60 };
+// 8.5 x 4.5 x 2.5 in inside loaf pan at 2/3 fill = 63.75 in^3 = 4.416 cups of batter.
+const DEFAULT_PAN = { lengthIn: 8.5, widthIn: 4.5, depthIn: 2.5, ovenF: 350, loafMinutes: 60 };
 
-test('9x5 loaf at 350F for 60 min gives standard and mini muffin estimates', () => {
-  const result = convertLoafToMuffins(NINE_BY_FIVE);
+test('default pan gives standard and mini (1 1/3 tbsp per well) muffin estimates', () => {
+  const result = convertLoafToMuffins(DEFAULT_PAN);
   assert.equal(result.ok, true);
-  assert.ok(Math.abs(result.loafBatterCups - 5.714) < 0.001);
-  assert.equal(result.standard.yieldCount, 17); // 5.714 / (1/3)
+  assert.ok(Math.abs(result.loafBatterCups - 4.416) < 0.001);
+  assert.equal(result.standard.yieldCount, 13); // 4.416 / (1/3)
   assert.equal(result.standard.batterPerCupLabel, '1/3 cup');
   assert.equal(result.standard.checkAtMinutes, 18); // 0.3 x 60
   assert.equal(result.standard.bakeMinutesHigh, 24); // 0.4 x 60
-  assert.equal(result.mini.yieldCount, 34); // 5.714 / (1/6)
-  assert.equal(result.mini.batterPerCupLabel, '1/6 cup');
+  assert.equal(result.mini.yieldCount, 52); // floor(4.416 / (1/12))
+  assert.equal(result.mini.batterPerCupLabel, '1 1/3 tbsp (1/12 cup)');
   assert.equal(result.mini.checkAtMinutes, 12); // 0.2 x 60
   assert.equal(result.mini.bakeMinutesHigh, 18); // 0.3 x 60
 });
 
-test('oven guidance keeps the loaf temperature and suggests a 25F lower fallback', () => {
-  const result = convertLoafToMuffins(NINE_BY_FIVE);
+test('oven guidance keeps the loaf temperature; lowest accepted oven keeps the fallback at 200F or above', () => {
+  const result = convertLoafToMuffins(DEFAULT_PAN);
   assert.equal(result.ovenF, 350);
   assert.equal(result.lowerOvenF, 325);
+  assert.equal(convertLoafToMuffins({ ...DEFAULT_PAN, ovenF: 250 }).lowerOvenF, 225);
 });
 
-test('invalid input returns an explicit error and no numbers', () => {
-  const zeroWidth = convertLoafToMuffins({ ...NINE_BY_FIVE, widthIn: 0 });
-  assert.equal(zeroWidth.ok, false);
-  assert.match(zeroWidth.error, /width and depth/);
+test('shortest and longest accepted loaf bakes give muffin times above zero and under an hour', () => {
+  const shortest = convertLoafToMuffins({ ...DEFAULT_PAN, loafMinutes: 30 });
+  assert.equal(shortest.mini.checkAtMinutes, 6); // 0.2 x 30, not a zero-minute check
+  assert.equal(shortest.mini.bakeMinutesHigh, 9); // 0.3 x 30
 
-  const blankOven = convertLoafToMuffins({ ...NINE_BY_FIVE, ovenF: Number('') });
-  assert.equal(blankOven.ok, false);
-  assert.match(blankOven.error, /°F/);
+  const longest = convertLoafToMuffins({ ...DEFAULT_PAN, loafMinutes: 120 });
+  assert.equal(longest.standard.bakeMinutesHigh, 48); // 0.4 x 120, not multi-hour
+});
 
-  const notANumber = convertLoafToMuffins({ ...NINE_BY_FIVE, loafMinutes: Number('abc') });
-  assert.equal(notANumber.ok, false);
-  assert.equal(notANumber.standard, undefined);
+test('values outside the accepted ranges are rejected and name their field', () => {
+  const cases = [
+    [{ lengthIn: 4.9 }, 'pan-length'],
+    [{ widthIn: 0 }, 'pan-width'],
+    [{ depthIn: 4.5 }, 'pan-depth'],
+    [{ ovenF: 249 }, 'loaf-oven'],
+    [{ ovenF: 451 }, 'loaf-oven'],
+    [{ ovenF: Number('') }, 'loaf-oven'],
+    [{ loafMinutes: 29 }, 'loaf-minutes'],
+    [{ loafMinutes: 121 }, 'loaf-minutes'],
+    [{ loafMinutes: Number('abc') }, 'loaf-minutes']
+  ];
+  for (const [override, field] of cases) {
+    const result = convertLoafToMuffins({ ...DEFAULT_PAN, ...override });
+    assert.equal(result.ok, false, JSON.stringify(override));
+    assert.equal(result.field, field);
+    assert.equal(result.standard, undefined);
+  }
+  assert.match(convertLoafToMuffins({ ...DEFAULT_PAN, widthIn: 0 }).error, /Loaf pan width must be 2–6 in/);
 });
