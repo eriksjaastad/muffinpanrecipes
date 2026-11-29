@@ -1,118 +1,252 @@
 /*
- * Quick-bread-to-standard-muffin planner for /muffin-converter.
+ * Muffin-pan portion planner for /muffin-converter.
  *
- * The planner starts with the recipe's prepared batter volume instead of
- * guessing from pan dimensions. Its yield and bake schedule are planning
- * estimates; the pan's cavity size and the batter's doneness determine the
- * actual result.
+ * Source volume, target-well capacity, and cavity count stay independent. Pan
+ * presets are nominal orientation only; a measured well and measured prepared
+ * mixture are the most accurate inputs.
  */
 (function () {
   'use strict';
 
-  var PORTION_CUPS = 1 / 3;
-  var LIMITS = {
-    batterCups: { id: 'batter-cups', label: 'Prepared batter', unit: 'cups' }
+  var PAN_CAPACITIES = {
+    mini: 0.125,
+    standard: 0.5,
+    jumbo: 1,
+    deep: 0.75,
+    muffinTop: 0.1875
   };
-  var OVEN_SCHEDULES = {
-    350: { lowMinutes: 30, highMinutes: 30, timeLabel: 'about 30 minutes' },
-    375: { lowMinutes: 23, highMinutes: 28, timeLabel: '23–28 minutes' },
-    400: { lowMinutes: 20, highMinutes: 25, timeLabel: '20–25 minutes' }
+  var SOURCE_PAN_CAPACITIES = {
+    loaf85: 6,
+    loaf9: 8,
+    square8: 8,
+    square9: 10,
+    rectangle913: 14
   };
-  var OVEN_OPTIONS = [350, 375, 400];
+  var QUICK_BREAD_SCHEDULES = {
+    350: { range: 'about 30 minutes', firstCheck: 30 },
+    375: { range: '23–28 minutes', firstCheck: 23 },
+    400: { range: '20–25 minutes', firstCheck: 20 }
+  };
+  var FAMILIES = ['meat', 'quickBread', 'generic'];
+  var PAN_PRESETS = ['mini', 'standard', 'jumbo', 'deep', 'muffinTop', 'custom'];
 
   function isPositiveNumber(value) {
-    return typeof value === 'number' && Number.isFinite(value) &&
-      value > 0;
+    return typeof value === 'number' && Number.isFinite(value) && value > 0;
   }
 
-  function isSupportedOven(value) {
-    return OVEN_OPTIONS.indexOf(value) !== -1;
+  function invalid(field, message) {
+    return { ok: false, field: field, error: message };
+  }
+
+  function defaultPortionCups(family, panPreset, capacityCups) {
+    if (family === 'meat') {
+      // Reviewed meatloaf-muffin recipes portion the raw mixture to the top of
+      // the well. Keep this editable because real wells vary by manufacturer.
+      return capacityCups;
+    }
+    if (family === 'quickBread') {
+      var quickBreadPortions = {
+        mini: 0.078125,
+        standard: 1 / 3,
+        jumbo: 0.5
+      };
+      if (quickBreadPortions[panPreset]) return quickBreadPortions[panPreset];
+    }
+    return capacityCups * 0.75;
+  }
+
+  function guidanceFor(input) {
+    if (input.family === 'meat') {
+      var poultry = input.meatType === 'poultry';
+      var firstCheck = null;
+      if (input.panPreset === 'mini') {
+        firstCheck = 'Published one-ounce mini meatloaves suggest a first check at 15–20 minutes in a 350–375°F oven.';
+      } else if (input.panPreset === 'standard') {
+        firstCheck = 'Published standard-well meatloaves suggest a first check at 25–35 minutes in a 350–375°F oven.';
+      }
+      return {
+        firstCheck: firstCheck,
+        noTime: firstCheck ? null : 'No published first-check range is supplied for this pan format. Follow the original recipe and check temperature early.',
+        endpoint: 'Cook to ' + (poultry ? '165°F' : '160°F') + ' in the center, measured with a food thermometer. Color is not a safe doneness test.',
+        caveat: 'Use the original recipe’s oven temperature; this planner does not infer one from pan size.'
+      };
+    }
+    if (input.family === 'quickBread') {
+      var schedule = input.panPreset === 'standard' && QUICK_BREAD_SCHEDULES[input.ovenF];
+      return {
+        firstCheck: schedule ? 'Published standard-well guidance at ' + input.ovenF + '°F is ' + schedule.range + '; start checking at ' + schedule.firstCheck + ' minutes.' : null,
+        noTime: schedule ? null : 'No bake-time estimate is supplied for this pan format; the reviewed schedules support standard wells only.',
+        endpoint: 'Check the center with a toothpick: it should come out clean or with a few moist crumbs and no wet batter.',
+        caveat: 'Changing pan format does not change the recipe’s leavening, sugar, fat, or egg. Those ratios can change dome, sink, dryness, and crumb, so use recipe-specific judgment.'
+      };
+    }
+    return {
+      firstCheck: null,
+      noTime: 'No cooking time is estimated for a generic prepared mixture. Follow its recipe and use an ingredient-appropriate safe endpoint.',
+      endpoint: null,
+      caveat: 'Portion math uses the raw prepared mixture only; it does not subtract an invented crust volume or predict cooking shrinkage.'
+    };
   }
 
   /**
-   * @param {{batterCups:number, ovenF:number}} input
-   * @returns {{ok:true, batterCups:number, ovenF:number, yieldCount:number,
-   *            portionCups:number, portionLabel:string, bakeMinutesLow:number,
-   *            bakeMinutesHigh:number, bakeTimeLabel:string} |
-   *            {ok:false, field:string, error:string}}
+   * Plan complete portions and tray use from prepared mixture and usable fill.
+   * @param {object} input normalized values from the planner form
+   * @returns {object} a successful plan or a field-specific validation error
    */
-  function convertQuickBreadToMuffins(input) {
-    var batterCups = input && input.batterCups;
-    if (!isPositiveNumber(batterCups)) {
-      return {
-        ok: false,
-        field: LIMITS.batterCups.id,
-        error: LIMITS.batterCups.label + ' must be greater than 0 ' + LIMITS.batterCups.unit + '.'
-      };
-    }
-    if (batterCups < PORTION_CUPS) {
-      return {
-        ok: false,
-        field: LIMITS.batterCups.id,
-        error: LIMITS.batterCups.label + ' must be at least 1/3 cup to plan one standard muffin.'
-      };
-    }
-    if (!isSupportedOven(input && input.ovenF)) {
-      return {
-        ok: false,
-        field: 'oven-temperature',
-        error: 'Oven temperature must be 350, 375, or 400 °F.'
-      };
+  function planMuffinPortions(input) {
+    if (!input || FAMILIES.indexOf(input.family) === -1) {
+      return invalid('recipe-family', 'Choose a supported recipe family.');
     }
 
-    var yieldCount = Math.floor((batterCups / PORTION_CUPS) + Number.EPSILON);
-    if (!Number.isSafeInteger(yieldCount)) {
-      return {
-        ok: false,
-        field: LIMITS.batterCups.id,
-        error: LIMITS.batterCups.label + ' is too large to calculate safely.'
-      };
+    var mixtureCups;
+    var estimatedSource = input.sourceMode === 'recipePan';
+    if (estimatedSource) {
+      if (!isPositiveNumber(input.sourcePanCapacityCups)) {
+        return invalid('source-pan-capacity', 'Original pan brim capacity must be greater than 0 cups.');
+      }
+      if (!isPositiveNumber(input.sourceFillFraction) || input.sourceFillFraction > 1) {
+        return invalid('source-fill', 'Original pan fill must be between 0 and full.');
+      }
+      mixtureCups = input.sourcePanCapacityCups * input.sourceFillFraction;
+    } else if (input.sourceMode === 'measured') {
+      if (!isPositiveNumber(input.mixtureCups)) {
+        return invalid('mixture-cups', 'Prepared mixture must be greater than 0 cups.');
+      }
+      mixtureCups = input.mixtureCups;
+    } else {
+      return invalid('source-mode', 'Choose how the prepared mixture amount is known.');
     }
 
-    var schedule = OVEN_SCHEDULES[input.ovenF];
+    if (PAN_PRESETS.indexOf(input.panPreset) === -1) {
+      return invalid('pan-preset', 'Choose a supported target pan format.');
+    }
+    if (!isPositiveNumber(input.panCapacityCups)) {
+      return invalid('pan-capacity', 'Target well brim capacity must be greater than 0 cups.');
+    }
+    if (!isPositiveNumber(input.portionCups) || input.portionCups > input.panCapacityCups) {
+      return invalid('portion-cups', 'Portion per well must be greater than 0 and no more than the well’s brim capacity.');
+    }
+    if (!Number.isSafeInteger(input.cavityCount) || input.cavityCount < 1) {
+      return invalid('cavity-count', 'Cavity count must be a whole number greater than 0.');
+    }
+    if (input.family === 'meat' && ['redMeat', 'poultry'].indexOf(input.meatType) === -1) {
+      return invalid('meat-type', 'Choose the ground-meat type.');
+    }
+    if (input.family === 'quickBread' && input.panPreset === 'standard' && !QUICK_BREAD_SCHEDULES[input.ovenF]) {
+      return invalid('oven-temperature', 'Choose 350, 375, or 400°F for standard-well quick bread.');
+    }
+
+    var completePortions = Math.floor((mixtureCups + Number.EPSILON * 8) / input.portionCups);
+    if (!Number.isSafeInteger(completePortions)) {
+      return invalid(estimatedSource ? 'source-pan-capacity' : 'mixture-cups', 'Prepared mixture is too large to calculate safely.');
+    }
+    var remainderCups = mixtureCups - completePortions * input.portionCups;
+    if (Math.abs(remainderCups) < 1e-10) remainderCups = 0;
+
     return {
       ok: true,
-      batterCups: batterCups,
-      ovenF: input.ovenF,
-      yieldCount: Math.max(1, yieldCount),
-      portionCups: PORTION_CUPS,
-      portionLabel: 'about 1/3 cup per well',
-      bakeMinutesLow: schedule.lowMinutes,
-      bakeMinutesHigh: schedule.highMinutes,
-      bakeTimeLabel: schedule.timeLabel
+      mixtureCups: mixtureCups,
+      estimatedSource: estimatedSource,
+      completePortions: completePortions,
+      fullTrays: Math.floor(completePortions / input.cavityCount),
+      partialTrayPortions: completePortions % input.cavityCount,
+      remainderCups: remainderCups,
+      portionCups: input.portionCups,
+      panCapacityCups: input.panCapacityCups,
+      cavityCount: input.cavityCount,
+      guidance: guidanceFor(input)
     };
   }
 
   var api = {
-    convertQuickBreadToMuffins: convertQuickBreadToMuffins,
-    LIMITS: LIMITS,
-    OVEN_OPTIONS: OVEN_OPTIONS
+    defaultPortionCups: defaultPortionCups,
+    planMuffinPortions: planMuffinPortions,
+    PAN_CAPACITIES: PAN_CAPACITIES,
+    SOURCE_PAN_CAPACITIES: SOURCE_PAN_CAPACITIES
   };
 
-  if (typeof module !== 'undefined' && module.exports) {
-    module.exports = api;
-  }
-
-  if (typeof window !== 'undefined') {
-    window.MuffinConverter = api;
-  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') window.MuffinConverter = api;
 
   if (typeof document !== 'undefined') {
     document.addEventListener('DOMContentLoaded', function () {
       var form = document.getElementById('converter-form');
+      if (!form) return;
       var error = document.getElementById('converter-error');
       var results = document.getElementById('converter-results');
       var resultsHeading = document.getElementById('results-heading');
-      if (!form) return;
+
+      function value(id) {
+        return document.getElementById(id).value;
+      }
+
+      function numberValue(id) {
+        return Number(value(id));
+      }
+
+      function selectedCapacity(selectId, customId, presets) {
+        var selected = value(selectId);
+        return selected === 'custom' ? numberValue(customId) : presets[selected];
+      }
+
+      function setVisible(id, visible) {
+        document.getElementById(id).hidden = !visible;
+      }
+
+      function formatCups(cups) {
+        return Number(cups.toFixed(3)).toString() + ' cups';
+      }
+
+      function syncForm(resetPortion) {
+        var family = value('recipe-family');
+        var panPreset = value('pan-preset');
+        var sourceEstimate = value('source-mode') === 'recipePan';
+        setVisible('measured-source-fields', !sourceEstimate);
+        setVisible('recipe-pan-fields', sourceEstimate);
+        setVisible('custom-source-pan-field', sourceEstimate && value('source-pan') === 'custom');
+        setVisible('custom-pan-field', panPreset === 'custom');
+        setVisible('custom-cavity-field', value('cavity-count-preset') === 'custom');
+        setVisible('meat-fields', family === 'meat');
+        setVisible('quick-bread-fields', family === 'quickBread' && panPreset === 'standard');
+        if (resetPortion) {
+          var capacity = selectedCapacity('pan-preset', 'pan-capacity', PAN_CAPACITIES);
+          if (isPositiveNumber(capacity)) {
+            document.getElementById('portion-cups').value = Number(defaultPortionCups(family, panPreset, capacity).toFixed(4));
+          }
+        }
+      }
+
+      ['source-mode', 'source-pan', 'cavity-count-preset'].forEach(function (id) {
+        document.getElementById(id).addEventListener('change', function () { syncForm(false); });
+      });
+      ['recipe-family', 'pan-preset'].forEach(function (id) {
+        document.getElementById(id).addEventListener('change', function () { syncForm(true); });
+      });
+      document.getElementById('pan-capacity').addEventListener('input', function () {
+        if (value('pan-preset') === 'custom') syncForm(true);
+      });
 
       form.addEventListener('submit', function (event) {
         event.preventDefault();
-        var result = convertQuickBreadToMuffins({
-          batterCups: Number(document.getElementById('batter-cups').value),
-          ovenF: Number(document.getElementById('oven-temperature').value)
+        var sourceMode = value('source-mode');
+        var sourcePan = value('source-pan');
+        var panPreset = value('pan-preset');
+        var cavityPreset = value('cavity-count-preset');
+        var result = planMuffinPortions({
+          family: value('recipe-family'),
+          sourceMode: sourceMode,
+          mixtureCups: numberValue('mixture-cups'),
+          sourcePanCapacityCups: sourcePan === 'custom' ? numberValue('source-pan-capacity') : SOURCE_PAN_CAPACITIES[sourcePan],
+          sourceFillFraction: numberValue('source-fill'),
+          panPreset: panPreset,
+          panCapacityCups: selectedCapacity('pan-preset', 'pan-capacity', PAN_CAPACITIES),
+          portionCups: numberValue('portion-cups'),
+          cavityCount: cavityPreset === 'custom' ? numberValue('cavity-count') : Number(cavityPreset),
+          meatType: value('meat-type'),
+          ovenF: numberValue('oven-temperature')
         });
-        form.querySelectorAll('[aria-invalid]').forEach(function (el) {
-          el.removeAttribute('aria-invalid');
+        form.querySelectorAll('[aria-invalid]').forEach(function (element) {
+          element.removeAttribute('aria-invalid');
         });
         if (!result.ok) {
           error.textContent = result.error;
@@ -121,23 +255,21 @@
           return;
         }
         error.textContent = '';
-        renderResults(result);
+        document.getElementById('mixture-result').textContent = (result.estimatedSource ? 'Estimated ' : 'Measured ') + formatCups(result.mixtureCups);
+        document.getElementById('complete-portions').textContent = String(result.completePortions);
+        document.getElementById('full-trays').textContent = String(result.fullTrays);
+        document.getElementById('partial-tray').textContent = result.partialTrayPortions ? result.partialTrayPortions + ' wells in the final tray' : 'None';
+        document.getElementById('remainder').textContent = formatCups(result.remainderCups);
+        document.getElementById('portion-result').textContent = formatCups(result.portionCups) + ' per well';
+        document.getElementById('capacity-result').textContent = formatCups(result.panCapacityCups) + ' nominal brim capacity';
+        document.getElementById('first-check').textContent = result.guidance.firstCheck || result.guidance.noTime;
+        document.getElementById('endpoint').textContent = result.guidance.endpoint || '';
+        document.getElementById('guidance-caveat').textContent = result.guidance.caveat;
         results.hidden = false;
         resultsHeading.focus();
       });
 
-      function setCell(id, text) {
-        document.getElementById(id).textContent = text;
-      }
-
-      function renderResults(result) {
-        setCell('batter-cups-result', result.batterCups.toFixed(2).replace(/\.00$/, '') + ' cups');
-        setCell('standard-yield', 'About ' + result.yieldCount + ' standard muffins');
-        setCell('standard-batter', result.portionLabel);
-        setCell('standard-time', result.bakeTimeLabel);
-        setCell('standard-check', 'Start checking at ' + result.bakeMinutesLow + ' min');
-        setCell('oven-main', 'Bake at ' + result.ovenF + '°F');
-      }
+      syncForm(true);
     });
   }
 })();

@@ -1,90 +1,166 @@
 // Behavior tests for src/assets/muffin-converter.js. Run: node --test tests/js/
-// Uses Node's built-in test runner; no dependencies.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  convertQuickBreadToMuffins,
-  LIMITS,
-  OVEN_OPTIONS,
+  defaultPortionCups,
+  planMuffinPortions,
+  PAN_CAPACITIES,
+  SOURCE_PAN_CAPACITIES,
 } = require('../../src/assets/muffin-converter.js');
 
-const DEFAULT_INPUT = { batterCups: 4, ovenF: 350 };
+const DEFAULT_INPUT = {
+  family: 'quickBread',
+  sourceMode: 'measured',
+  mixtureCups: 4,
+  panPreset: 'standard',
+  panCapacityCups: 0.5,
+  portionCups: 1 / 3,
+  cavityCount: 12,
+  ovenF: 350,
+};
 
-test('four cups of quick-bread batter gives an approximate standard-muffin plan', () => {
-  const result = convertQuickBreadToMuffins(DEFAULT_INPUT);
+test('measured mixture produces complete portions, trays, and no rounded-up remainder', () => {
+  const result = planMuffinPortions(DEFAULT_INPUT);
   assert.equal(result.ok, true);
-  assert.equal(result.batterCups, 4);
-  assert.equal(result.yieldCount, 12);
-  assert.equal(result.portionLabel, 'about 1/3 cup per well');
-  assert.equal(result.bakeTimeLabel, 'about 30 minutes');
-  assert.equal(result.bakeMinutesLow, 30);
-  assert.equal(result.bakeMinutesHigh, 30);
+  assert.equal(result.estimatedSource, false);
+  assert.equal(result.completePortions, 12);
+  assert.equal(result.fullTrays, 1);
+  assert.equal(result.partialTrayPortions, 0);
+  assert.equal(result.remainderCups, 0);
+  assert.equal(result.portionCups, 1 / 3);
 });
 
-test('supported quick-bread schedules use the stated temperature windows', () => {
-  const expected = {
-    350: ['about 30 minutes', 30, 30],
-    375: ['23–28 minutes', 23, 28],
-    400: ['20–25 minutes', 20, 25],
-  };
-  assert.deepEqual(OVEN_OPTIONS, [350, 375, 400]);
-  for (const ovenF of OVEN_OPTIONS) {
-    const result = convertQuickBreadToMuffins({ batterCups: 4, ovenF });
-    assert.equal(result.ok, true);
-    assert.equal(result.bakeTimeLabel, expected[ovenF][0]);
-    assert.equal(result.bakeMinutesLow, expected[ovenF][1]);
-    assert.equal(result.bakeMinutesHigh, expected[ovenF][2]);
-  }
-});
-
-test('yield scales approximately with prepared batter volume', () => {
-  assert.equal(convertQuickBreadToMuffins({ batterCups: 2, ovenF: 375 }).yieldCount, 6);
-  assert.equal(convertQuickBreadToMuffins({ batterCups: 4.5, ovenF: 375 }).yieldCount, 13);
-});
-
-test('every accepted yield fits within the supplied batter', () => {
-  for (let hundredths = 34; hundredths <= 2000; hundredths += 1) {
-    const batterCups = hundredths / 100;
-    const result = convertQuickBreadToMuffins({ batterCups, ovenF: 350 });
-    assert.equal(result.ok, true, String(batterCups));
-    assert.ok(
-      result.yieldCount * result.portionCups <= batterCups + Number.EPSILON * 8,
-      `planned ${result.yieldCount} portions from ${batterCups} cups`,
-    );
-  }
-});
-
-test('prepared batter volume must be a positive number', () => {
-  assert.equal(LIMITS.batterCups.unit, 'cups');
-  for (const batterCups of [0, -1, Number(''), Number('abc')]) {
-    const result = convertQuickBreadToMuffins({ batterCups, ovenF: 350 });
-    assert.equal(result.ok, false, String(batterCups));
-    assert.equal(result.field, 'batter-cups');
-  }
-});
-
-test('less than one standard-muffin portion is rejected', () => {
-  const result = convertQuickBreadToMuffins({ batterCups: 0.25, ovenF: 350 });
-  assert.equal(result.ok, false);
-  assert.equal(result.field, 'batter-cups');
-  assert.match(result.error, /at least 1\/3 cup/);
-});
-
-test('a volume that would overflow the yield fails closed', () => {
-  const result = convertQuickBreadToMuffins({
-    batterCups: Number.MAX_VALUE,
-    ovenF: 350,
+test('source-pan mode labels and calculates the explicit capacity times fill estimate', () => {
+  const result = planMuffinPortions({
+    ...DEFAULT_INPUT,
+    sourceMode: 'recipePan',
+    sourcePanCapacityCups: SOURCE_PAN_CAPACITIES.loaf85,
+    sourceFillFraction: 2 / 3,
   });
-  assert.equal(result.ok, false);
-  assert.equal(result.field, 'batter-cups');
-  assert.match(result.error, /too large to calculate safely/);
+  assert.equal(result.ok, true);
+  assert.equal(result.estimatedSource, true);
+  assert.equal(result.mixtureCups, 4);
+  assert.equal(result.completePortions, 12);
 });
 
-test('only supported oven schedules are accepted', () => {
-  for (const ovenF of [349, 351, 425, Number(''), Number('abc')]) {
-    const result = convertQuickBreadToMuffins({ batterCups: 4, ovenF });
-    assert.equal(result.ok, false, String(ovenF));
-    assert.equal(result.field, 'oven-temperature');
-    assert.match(result.error, /350, 375, or 400/);
+test('partial tray and leftover volume use only complete portions', () => {
+  const result = planMuffinPortions({
+    ...DEFAULT_INPUT,
+    mixtureCups: 4.6,
+    portionCups: 0.5,
+    cavityCount: 6,
+  });
+  assert.equal(result.completePortions, 9);
+  assert.equal(result.fullTrays, 1);
+  assert.equal(result.partialTrayPortions, 3);
+  assert.ok(Math.abs(result.remainderCups - 0.1) < 1e-10);
+});
+
+test('less than one portion honestly returns zero complete portions', () => {
+  const result = planMuffinPortions({ ...DEFAULT_INPUT, mixtureCups: 0.2 });
+  assert.equal(result.ok, true);
+  assert.equal(result.completePortions, 0);
+  assert.equal(result.fullTrays, 0);
+  assert.equal(result.partialTrayPortions, 0);
+  assert.equal(result.remainderCups, 0.2);
+});
+
+test('preset capacities and evidence-backed quick-bread portions stay distinct', () => {
+  assert.deepEqual(PAN_CAPACITIES, {
+    mini: 0.125,
+    standard: 0.5,
+    jumbo: 1,
+    deep: 0.75,
+    muffinTop: 0.1875,
+  });
+  assert.equal(defaultPortionCups('quickBread', 'mini', 0.125), 0.078125);
+  assert.equal(defaultPortionCups('quickBread', 'standard', 0.5), 1 / 3);
+  assert.equal(defaultPortionCups('quickBread', 'jumbo', 1), 0.5);
+  assert.equal(defaultPortionCups('meat', 'standard', 0.5), 0.5);
+  assert.equal(defaultPortionCups('generic', 'standard', 0.5), 0.375);
+});
+
+test('meat guidance uses thermometer endpoints and only supported first-check formats', () => {
+  const standardBeef = planMuffinPortions({
+    ...DEFAULT_INPUT,
+    family: 'meat',
+    meatType: 'redMeat',
+  });
+  assert.match(standardBeef.guidance.firstCheck, /25–35 minutes/);
+  assert.match(standardBeef.guidance.endpoint, /160°F/);
+  assert.match(standardBeef.guidance.endpoint, /thermometer/);
+  assert.match(standardBeef.guidance.endpoint, /Color is not/);
+
+  const miniPoultry = planMuffinPortions({
+    ...DEFAULT_INPUT,
+    family: 'meat',
+    meatType: 'poultry',
+    panPreset: 'mini',
+    panCapacityCups: 0.125,
+    portionCups: 0.1,
+  });
+  assert.match(miniPoultry.guidance.firstCheck, /15–20 minutes/);
+  assert.match(miniPoultry.guidance.endpoint, /165°F/);
+
+  const jumbo = planMuffinPortions({
+    ...DEFAULT_INPUT,
+    family: 'meat',
+    meatType: 'redMeat',
+    panPreset: 'jumbo',
+    panCapacityCups: 1,
+  });
+  assert.equal(jumbo.guidance.firstCheck, null);
+  assert.match(jumbo.guidance.noTime, /No published first-check range/);
+});
+
+test('quick-bread schedules stop at standard wells and retain chemistry and doneness caveats', () => {
+  for (const [ovenF, text] of [[350, 'about 30 minutes'], [375, '23–28 minutes'], [400, '20–25 minutes']]) {
+    const result = planMuffinPortions({ ...DEFAULT_INPUT, ovenF });
+    assert.match(result.guidance.firstCheck, new RegExp(text));
+    assert.match(result.guidance.endpoint, /few moist crumbs/);
+    assert.match(result.guidance.caveat, /leavening, sugar, fat, or egg/);
+  }
+  const mini = planMuffinPortions({
+    ...DEFAULT_INPUT,
+    panPreset: 'mini',
+    panCapacityCups: 0.125,
+    portionCups: 0.078125,
+  });
+  assert.equal(mini.guidance.firstCheck, null);
+  assert.match(mini.guidance.noTime, /standard wells only/);
+});
+
+test('generic mixture gets portion math without an invented cooking time', () => {
+  const result = planMuffinPortions({ ...DEFAULT_INPUT, family: 'generic' });
+  assert.equal(result.ok, true);
+  assert.equal(result.guidance.firstCheck, null);
+  assert.match(result.guidance.noTime, /No cooking time is estimated/);
+  assert.match(result.guidance.caveat, /does not subtract an invented crust volume/);
+});
+
+test('invalid capacity, portion, count, and source inputs identify their fields', () => {
+  const cases = [
+    [{ mixtureCups: 0 }, 'mixture-cups'],
+    [{ portionCups: 0.6 }, 'portion-cups'],
+    [{ cavityCount: 2.5 }, 'cavity-count'],
+    [{ panCapacityCups: 0 }, 'pan-capacity'],
+    [{ sourceMode: 'recipePan', sourcePanCapacityCups: 0, sourceFillFraction: 0.5 }, 'source-pan-capacity'],
+    [{ sourceMode: 'recipePan', sourcePanCapacityCups: 6, sourceFillFraction: 1.1 }, 'source-fill'],
+  ];
+  for (const [override, field] of cases) {
+    const result = planMuffinPortions({ ...DEFAULT_INPUT, ...override });
+    assert.equal(result.ok, false, JSON.stringify(override));
+    assert.equal(result.field, field);
+  }
+});
+
+test('accepted plans never allocate more mixture than supplied', () => {
+  for (let hundredths = 1; hundredths <= 2000; hundredths += 1) {
+    const mixtureCups = hundredths / 100;
+    const result = planMuffinPortions({ ...DEFAULT_INPUT, mixtureCups });
+    assert.equal(result.ok, true);
+    assert.ok(result.completePortions * result.portionCups <= mixtureCups + 1e-10);
+    assert.ok(result.remainderCups >= -1e-10);
+    assert.ok(result.remainderCups < result.portionCups + 1e-10);
   }
 });
