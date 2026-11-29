@@ -35,7 +35,8 @@ test('source-pan mode labels and calculates the explicit capacity times fill est
     ...DEFAULT_INPUT,
     sourceMode: 'recipePan',
     sourcePanCapacityCups: SOURCE_PAN_CAPACITIES.loaf85,
-    sourceFillFraction: 2 / 3,
+    sourceFillNumerator: 2,
+    sourceFillDenominator: 3,
   });
   assert.equal(result.ok, true);
   assert.equal(result.estimatedSource, true);
@@ -54,6 +55,31 @@ test('partial tray and leftover volume use only complete portions', () => {
   assert.equal(result.fullTrays, 1);
   assert.equal(result.partialTrayPortions, 3);
   assert.ok(Math.abs(result.remainderCups - 0.1) < 1e-10);
+});
+
+test('source-pan estimates multiply exact decimal capacity by an exact fill fraction', () => {
+  const threePortions = planMuffinPortions({
+    ...DEFAULT_INPUT,
+    sourceMode: 'recipePan',
+    sourcePanCapacityCups: 0.58,
+    sourceFillNumerator: 3,
+    sourceFillDenominator: 4,
+    portionCups: 0.145,
+  });
+  assert.equal(threePortions.mixtureCups, 0.435);
+  assert.equal(threePortions.completePortions, 3);
+  assert.equal(threePortions.remainderCups, 0);
+
+  const twentyPortions = planMuffinPortions({
+    ...DEFAULT_INPUT,
+    sourceMode: 'recipePan',
+    sourcePanCapacityCups: 0.03,
+    sourceFillNumerator: 2,
+    sourceFillDenominator: 3,
+    portionCups: 0.001,
+  });
+  assert.equal(twentyPortions.completePortions, 20);
+  assert.equal(twentyPortions.remainderCups, 0);
 });
 
 test('less than one portion honestly returns zero complete portions', () => {
@@ -150,9 +176,10 @@ test('invalid capacity, portion, count, and source inputs identify their fields'
     [{ mixtureCups: 0 }, 'mixture-cups'],
     [{ portionCups: 0.6 }, 'portion-cups'],
     [{ cavityCount: 2.5 }, 'cavity-count'],
+    [{ cavityCount: 1001 }, 'cavity-count'],
     [{ panCapacityCups: 0 }, 'pan-capacity'],
-    [{ sourceMode: 'recipePan', sourcePanCapacityCups: 0, sourceFillFraction: 0.5 }, 'source-pan-capacity'],
-    [{ sourceMode: 'recipePan', sourcePanCapacityCups: 6, sourceFillFraction: 1.1 }, 'source-fill'],
+    [{ sourceMode: 'recipePan', sourcePanCapacityCups: 0, sourceFillNumerator: 1, sourceFillDenominator: 2 }, 'source-pan-capacity'],
+    [{ sourceMode: 'recipePan', sourcePanCapacityCups: 6, sourceFillNumerator: 3, sourceFillDenominator: 2 }, 'source-fill'],
     [{ family: 'meat', meatType: '' }, 'meat-type'],
     [{ mixtureCups: 1000000000000000.5, portionCups: 1, panCapacityCups: 1 }, 'mixture-cups'],
   ];

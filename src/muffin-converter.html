@@ -98,10 +98,10 @@
                     <div class="converter-field">
                         <label for="source-fill">How full is the original pan in the recipe?</label>
                         <select id="source-fill">
-                            <option value="0.5">1/2 full</option>
-                            <option value="0.6666666666666666" selected>2/3 full</option>
-                            <option value="0.75">3/4 full</option>
-                            <option value="1">Full</option>
+                            <option value="1/2">1/2 full</option>
+                            <option value="2/3" selected>2/3 full</option>
+                            <option value="3/4">3/4 full</option>
+                            <option value="1/1">Full</option>
                         </select>
                     </div>
                     <p class="converter-hint">This is an estimate: nominal brim capacity × the fill fraction you choose. It does not assume the recipe uses the pan’s full capacity.</p>
@@ -130,7 +130,7 @@
                     <label for="portion-cups">Usable portion per well (cups)</label>
                     <input id="portion-cups" type="number" inputmode="decimal" step="0.001" min="0.001" max="100" value="0.3333" aria-describedby="portion-hint">
                 </div>
-                <p id="portion-hint" class="converter-hint">Editable because recipes and desired fill differ. Meatloaf defaults to a full well; cake-like batter uses published scoop amounts. The portion cannot exceed the well’s brim capacity.</p>
+                <p id="portion-hint" class="converter-hint">Editable because recipes and desired fill differ. Meatloaf defaults to a full well; quick-bread batter uses published scoop amounts. The portion cannot exceed the well’s brim capacity.</p>
                 <div class="converter-field">
                     <label for="cavity-count-preset">Cavities in your pan</label>
                     <select id="cavity-count-preset">
@@ -144,7 +144,7 @@
                 </div>
                 <div id="custom-cavity-field" class="converter-field" hidden>
                     <label for="cavity-count">Custom cavity count</label>
-                    <input id="cavity-count" type="number" inputmode="numeric" step="1" min="1" value="8">
+                    <input id="cavity-count" type="number" inputmode="numeric" step="1" min="1" max="1000" value="8">
                 </div>
             </fieldset>
 

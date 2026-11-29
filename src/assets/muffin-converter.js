@@ -41,6 +41,18 @@
     return { ok: false, field: field, error: message };
   }
 
+  function decimalRatio(value) {
+    var parts = value.toString().toLowerCase().split('e');
+    var coefficient = parts[0];
+    var exponent = parts.length === 2 ? Number(parts[1]) : 0;
+    var decimalAt = coefficient.indexOf('.');
+    var fractionLength = decimalAt === -1 ? 0 : coefficient.length - decimalAt - 1;
+    var digits = coefficient.replace('.', '');
+    var scale = fractionLength - exponent;
+    if (scale >= 0) return { numerator: BigInt(digits), denominator: 10n ** BigInt(scale) };
+    return { numerator: BigInt(digits) * (10n ** BigInt(-scale)), denominator: 1n };
+  }
+
   function defaultPortionCups(family, panPreset, capacityCups) {
     if (family === 'meat') {
       // Reviewed meatloaf-muffin recipes portion the raw mixture to the top of
@@ -102,20 +114,31 @@
     }
 
     var mixtureCups;
+    var mixtureRatio;
     var estimatedSource = input.sourceMode === 'recipePan';
     if (estimatedSource) {
       if (!isPositiveNumber(input.sourcePanCapacityCups) || input.sourcePanCapacityCups > MAX_MIXTURE_CUPS) {
         return invalid('source-pan-capacity', 'Original pan brim capacity must be greater than 0 and no more than 1,000 cups.');
       }
-      if (!isPositiveNumber(input.sourceFillFraction) || input.sourceFillFraction > 1) {
+      if (!Number.isSafeInteger(input.sourceFillNumerator) ||
+          !Number.isSafeInteger(input.sourceFillDenominator) ||
+          input.sourceFillNumerator < 1 ||
+          input.sourceFillDenominator < 1 ||
+          input.sourceFillNumerator > input.sourceFillDenominator) {
         return invalid('source-fill', 'Original pan fill must be between 0 and full.');
       }
-      mixtureCups = input.sourcePanCapacityCups * input.sourceFillFraction;
+      var capacityRatio = decimalRatio(input.sourcePanCapacityCups);
+      mixtureRatio = {
+        numerator: capacityRatio.numerator * BigInt(input.sourceFillNumerator),
+        denominator: capacityRatio.denominator * BigInt(input.sourceFillDenominator)
+      };
+      mixtureCups = Number(mixtureRatio.numerator) / Number(mixtureRatio.denominator);
     } else if (input.sourceMode === 'measured') {
       if (!isPositiveNumber(input.mixtureCups) || input.mixtureCups > MAX_MIXTURE_CUPS) {
         return invalid('mixture-cups', 'Prepared mixture must be greater than 0 and no more than 1,000 cups.');
       }
       mixtureCups = input.mixtureCups;
+      mixtureRatio = decimalRatio(mixtureCups);
     } else {
       return invalid('source-mode', 'Choose how the prepared mixture amount is known.');
     }
@@ -129,8 +152,8 @@
     if (!isPositiveNumber(input.portionCups) || input.portionCups < MIN_PORTION_CUPS || input.portionCups > input.panCapacityCups) {
       return invalid('portion-cups', 'Portion per well must be at least 0.001 cup and no more than the well’s brim capacity.');
     }
-    if (!Number.isSafeInteger(input.cavityCount) || input.cavityCount < 1) {
-      return invalid('cavity-count', 'Cavity count must be a whole number greater than 0.');
+    if (!Number.isSafeInteger(input.cavityCount) || input.cavityCount < 1 || input.cavityCount > 1000) {
+      return invalid('cavity-count', 'Cavity count must be a whole number from 1 to 1,000.');
     }
     if (input.family === 'meat' && ['noPoultry', 'poultryOnly', 'mixedPoultry'].indexOf(input.meatType) === -1) {
       return invalid('meat-type', 'Choose whether the mixture contains poultry.');
@@ -142,18 +165,6 @@
     // Convert the normalized decimal form values to integer ratios before
     // division. This preserves exact ratios such as 16.08 / 0.67 without an
     // epsilon that could round a genuinely partial portion upward.
-    function decimalRatio(value) {
-      var parts = value.toString().toLowerCase().split('e');
-      var coefficient = parts[0];
-      var exponent = parts.length === 2 ? Number(parts[1]) : 0;
-      var decimalAt = coefficient.indexOf('.');
-      var fractionLength = decimalAt === -1 ? 0 : coefficient.length - decimalAt - 1;
-      var digits = coefficient.replace('.', '');
-      var scale = fractionLength - exponent;
-      if (scale >= 0) return { numerator: BigInt(digits), denominator: 10n ** BigInt(scale) };
-      return { numerator: BigInt(digits) * (10n ** BigInt(-scale)), denominator: 1n };
-    }
-    var mixtureRatio = decimalRatio(mixtureCups);
     var portionRatio = decimalRatio(input.portionCups);
     var dividend = mixtureRatio.numerator * portionRatio.denominator;
     var divisor = mixtureRatio.denominator * portionRatio.numerator;
@@ -257,6 +268,7 @@
         event.preventDefault();
         var sourceMode = value('source-mode');
         var sourcePan = value('source-pan');
+        var sourceFillParts = value('source-fill').split('/').map(Number);
         var panPreset = value('pan-preset');
         var cavityPreset = value('cavity-count-preset');
         var result = planMuffinPortions({
@@ -264,7 +276,8 @@
           sourceMode: sourceMode,
           mixtureCups: numberValue('mixture-cups'),
           sourcePanCapacityCups: sourcePan === 'custom' ? numberValue('source-pan-capacity') : SOURCE_PAN_CAPACITIES[sourcePan],
-          sourceFillFraction: numberValue('source-fill'),
+          sourceFillNumerator: sourceFillParts[0],
+          sourceFillDenominator: sourceFillParts[1],
           panPreset: panPreset,
           panCapacityCups: selectedCapacity('pan-preset', 'pan-capacity', PAN_CAPACITIES),
           portionCups: numberValue('portion-cups'),
@@ -285,7 +298,7 @@
         document.getElementById('mixture-result').textContent = (result.estimatedSource ? 'Estimated ' : 'Measured ') + formatCups(result.mixtureCups);
         document.getElementById('complete-portions').textContent = String(result.completePortions);
         document.getElementById('full-trays').textContent = String(result.fullTrays);
-        document.getElementById('partial-tray').textContent = result.partialTrayPortions ? result.partialTrayPortions + ' wells in the final tray' : 'None';
+        document.getElementById('partial-tray').textContent = result.partialTrayPortions ? result.partialTrayPortions + ' wells in the final pan load' : 'None';
         document.getElementById('remainder').textContent = formatCups(result.remainderCups);
         document.getElementById('portion-result').textContent = formatCups(result.portionCups) + ' per well';
         document.getElementById('capacity-result').textContent = formatCups(result.panCapacityCups) + ' nominal brim capacity';

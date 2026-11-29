@@ -122,7 +122,7 @@ def test_custom_measured_well_and_cavity_count_drive_partial_tray_math(
 
     expect(page.locator("#complete-portions")).to_have_text("13")
     expect(page.locator("#full-trays")).to_have_text("1")
-    expect(page.locator("#partial-tray")).to_have_text("5 wells in the final tray")
+    expect(page.locator("#partial-tray")).to_have_text("5 wells in the final pan load")
     expect(page.locator("#remainder")).to_have_text("0.1 cups")
     expect(page.locator("#capacity-result")).to_have_text(
         "0.4 cups nominal brim capacity"
