@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-05P73D3237"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+
+      gtag('config', 'G-05P73D3237');
+    </script>
+    <!-- Microsoft Clarity (cookieless; Strict masking) -->
+    <script>
+      (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+      })(window, document, "clarity", "script", "zkh9rstfxq");
+      window.clarity("consentv2", {ad_Storage: "denied", analytics_Storage: "denied"});
+    </script>
+    <title>Loaf to Muffin Converter | Muffin Pan Recipes</title>
+    <meta name="description" content="Convert a loaf or quick-bread recipe into standard or mini muffins: estimated yield, batter per cup, oven temperature, and bake time.">
+    <link rel="canonical" href="https://muffinpanrecipes.com/muffin-converter">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://muffinpanrecipes.com/muffin-converter">
+    <meta property="og:title" content="Loaf to Muffin Converter | Muffin Pan Recipes">
+    <meta property="og:description" content="Convert a loaf or quick-bread recipe into standard or mini muffins.">
+    <link rel="stylesheet" href="/assets/site.css">
+    <style>
+        .converter-form { display: grid; gap: 1rem; max-width: 36rem; margin: 2rem auto; }
+        .converter-form fieldset { border: 1px solid var(--gray-300, #d4d4d8); border-radius: 0.5rem; padding: 1rem; }
+        .converter-form legend { font-weight: 600; padding: 0 0.25rem; }
+        .converter-field { display: grid; gap: 0.25rem; margin-bottom: 0.75rem; }
+        .converter-field:last-child { margin-bottom: 0; }
+        .converter-field input { font: inherit; padding: 0.5rem 0.6rem; border: 1px solid var(--gray-400, #a1a1aa); border-radius: 0.375rem; max-width: 12rem; }
+        .converter-field input:focus-visible, .converter-form button:focus-visible { outline: 3px solid var(--terracotta, #b4532a); outline-offset: 2px; }
+        .converter-hint { font-size: 0.875rem; color: var(--gray-700, #3f3f46); margin: 0; }
+        .converter-form button { font: inherit; font-weight: 600; padding: 0.6rem 1.2rem; border-radius: 0.375rem; border: 0; background: var(--gray-900, #18181b); color: #fff; cursor: pointer; justify-self: start; }
+        .converter-error { color: #991b1b; font-weight: 600; min-height: 1.5rem; }
+        .converter-results table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+        .converter-results th, .converter-results td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--gray-300, #d4d4d8); vertical-align: top; }
+        .converter-results th[scope="row"] { width: 30%; font-weight: 600; }
+        .converter-caveat { font-size: 0.95rem; border-left: 3px solid var(--terracotta, #b4532a); padding-left: 1rem; }
+    </style>
+</head>
+<body>
+    <nav class="site-nav"><a href="/" class="site-nav__back">&larr; Home</a></nav>
+    <main class="site-main">
+        <div class="page-head">
+            <p class="page-head__eyebrow">A standalone tool</p>
+            <h1 class="page-head__title">Loaf to muffin converter</h1>
+            <p class="page-head__sub">Turn a loaf or quick-bread recipe into standard or mini muffins. Enter your loaf pan and bake settings, and get estimates for yield, batter per cup, oven temperature, and bake time.</p>
+        </div>
+
+        <form id="converter-form" class="converter-form" novalidate>
+            <fieldset>
+                <legend>Loaf pan inside size (inches)</legend>
+                <div class="converter-field">
+                    <label for="pan-length">Length</label>
+                    <input id="pan-length" type="number" inputmode="decimal" step="any" min="0" value="9" aria-describedby="pan-hint">
+                </div>
+                <div class="converter-field">
+                    <label for="pan-width">Width</label>
+                    <input id="pan-width" type="number" inputmode="decimal" step="any" min="0" value="5">
+                </div>
+                <div class="converter-field">
+                    <label for="pan-depth">Depth</label>
+                    <input id="pan-depth" type="number" inputmode="decimal" step="any" min="0" value="2.75">
+                </div>
+                <p id="pan-hint" class="converter-hint">A 9 × 5 × 2.75 in loaf pan is a common size. Measure the inside, not the outside.</p>
+            </fieldset>
+            <fieldset>
+                <legend>The loaf recipe</legend>
+                <div class="converter-field">
+                    <label for="loaf-oven">Oven temperature (°F)</label>
+                    <input id="loaf-oven" type="number" inputmode="numeric" step="any" min="200" max="500" value="350">
+                </div>
+                <div class="converter-field">
+                    <label for="loaf-minutes">Loaf bake time (minutes)</label>
+                    <input id="loaf-minutes" type="number" inputmode="numeric" step="any" min="0" value="60">
+                </div>
+            </fieldset>
+            <button type="submit">Convert</button>
+            <p id="converter-error" class="converter-error" role="alert"></p>
+        </form>
+
+        <section id="converter-results" class="converter-results" aria-live="polite" aria-labelledby="results-heading" hidden>
+            <h2 id="results-heading">Estimates</h2>
+            <p>The loaf batter comes to about <strong id="loaf-cups"></strong>.</p>
+            <table>
+                <thead>
+                    <tr><th scope="col">&nbsp;</th><th scope="col">Standard muffins</th><th scope="col">Mini muffins</th></tr>
+                </thead>
+                <tbody>
+                    <tr><th scope="row">Yield</th><td id="standard-yield"></td><td id="mini-yield"></td></tr>
+                    <tr><th scope="row">Batter per cup</th><td id="standard-batter"></td><td id="mini-batter"></td></tr>
+                    <tr><th scope="row">Bake time</th><td id="standard-time"></td><td id="mini-time"></td></tr>
+                    <tr><th scope="row">Start checking</th><td id="standard-check"></td><td id="mini-check"></td></tr>
+                </tbody>
+            </table>
+            <p><strong>Oven:</strong> <span id="oven-main"></span>. <span id="oven-lower"></span>.</p>
+            <p class="converter-caveat"><strong>Recipe chemistry caveat:</strong> this converter changes only pan size and bake time. It does not change the leavening, sugar, fat, or egg, so muffins made from a loaf recipe can dome, sink, or dry out. Yield, batter, and bake ranges are planning estimates, not tested results. Check doneness with a toothpick: it should come out clean or with a few moist crumbs, and start checking at the time shown.</p>
+        </section>
+    </main>
+    <footer class="site-footer">
+        <p class="site-footer__motto">The struggle is the story.</p>
+        <p class="site-footer__copy"><a href="/about">About</a> &middot; <a href="/privacy">Privacy</a> &middot; &copy; 2026 Muffin Pan Recipes</p>
+    </footer>
+    <script src="/assets/muffin-converter.js" defer></script>
+</body>
+</html>
