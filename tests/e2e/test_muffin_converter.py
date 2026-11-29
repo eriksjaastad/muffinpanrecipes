@@ -149,11 +149,19 @@ def test_meat_selector_changes_thermometer_endpoint(
     expect(page.locator("#portion-cups")).to_have_value("0.5")
     expect(page.locator("#meat-fields")).to_be_visible()
     expect(page.locator("#quick-bread-fields")).to_be_hidden()
-    page.locator("#meat-type").select_option("poultry")
+    page.locator("#meat-type").select_option("poultryOnly")
     _submit(page)
 
     expect(page.locator("#first-check")).to_contain_text("25–35 minutes")
     expect(page.locator("#endpoint")).to_contain_text("165°F")
+
+    page.locator("#meat-type").select_option("mixedPoultry")
+    page.get_by_role("button", name="Plan portions").click()
+    expect(page.locator("#endpoint")).to_contain_text("165°F")
+
+    page.locator("#meat-type").select_option("noPoultry")
+    page.get_by_role("button", name="Plan portions").click()
+    expect(page.locator("#endpoint")).to_contain_text("160°F")
     expect(page.locator("#endpoint")).to_contain_text("food thermometer")
     expect(page.locator("#endpoint")).to_contain_text("Color is not")
 

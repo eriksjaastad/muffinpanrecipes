@@ -84,7 +84,7 @@ test('meat guidance uses thermometer endpoints and only supported first-check fo
   const standardBeef = planMuffinPortions({
     ...DEFAULT_INPUT,
     family: 'meat',
-    meatType: 'redMeat',
+    meatType: 'noPoultry',
   });
   assert.match(standardBeef.guidance.firstCheck, /25–35 minutes/);
   assert.match(standardBeef.guidance.endpoint, /160°F/);
@@ -94,7 +94,7 @@ test('meat guidance uses thermometer endpoints and only supported first-check fo
   const miniPoultry = planMuffinPortions({
     ...DEFAULT_INPUT,
     family: 'meat',
-    meatType: 'poultry',
+    meatType: 'poultryOnly',
     panPreset: 'mini',
     panCapacityCups: 0.125,
     portionCups: 0.1,
@@ -102,10 +102,17 @@ test('meat guidance uses thermometer endpoints and only supported first-check fo
   assert.match(miniPoultry.guidance.firstCheck, /15–20 minutes/);
   assert.match(miniPoultry.guidance.endpoint, /165°F/);
 
+  const mixedPoultry = planMuffinPortions({
+    ...DEFAULT_INPUT,
+    family: 'meat',
+    meatType: 'mixedPoultry',
+  });
+  assert.match(mixedPoultry.guidance.endpoint, /165°F/);
+
   const jumbo = planMuffinPortions({
     ...DEFAULT_INPUT,
     family: 'meat',
-    meatType: 'redMeat',
+    meatType: 'noPoultry',
     panPreset: 'jumbo',
     panCapacityCups: 1,
   });
@@ -162,5 +169,38 @@ test('accepted plans never allocate more mixture than supplied', () => {
     assert.ok(result.completePortions * result.portionCups <= mixtureCups + 1e-10);
     assert.ok(result.remainderCups >= -1e-10);
     assert.ok(result.remainderCups < result.portionCups + 1e-10);
+  }
+});
+
+test('decimal portion counts match an exact rational oracle', () => {
+  const knownWholeRatios = [
+    [1608, 67],
+    [1640, 40],
+  ];
+  for (const [mixtureHundredths, portionHundredths] of knownWholeRatios) {
+    const result = planMuffinPortions({
+      ...DEFAULT_INPUT,
+      mixtureCups: mixtureHundredths / 100,
+      portionCups: portionHundredths / 100,
+      panCapacityCups: 1,
+    });
+    assert.equal(result.completePortions, Math.floor(mixtureHundredths / portionHundredths));
+    assert.equal(result.remainderCups, 0);
+  }
+
+  for (let mixtureHundredths = 1; mixtureHundredths <= 2000; mixtureHundredths += 7) {
+    for (let portionHundredths = 1; portionHundredths <= 100; portionHundredths += 3) {
+      const result = planMuffinPortions({
+        ...DEFAULT_INPUT,
+        mixtureCups: mixtureHundredths / 100,
+        portionCups: portionHundredths / 100,
+        panCapacityCups: 1,
+      });
+      const expectedPortions = Math.floor(mixtureHundredths / portionHundredths);
+      const expectedRemainder = (mixtureHundredths % portionHundredths) / 100;
+      assert.equal(result.completePortions, expectedPortions,
+        `${mixtureHundredths}/100 cups at ${portionHundredths}/100 cup each`);
+      assert.ok(Math.abs(result.remainderCups - expectedRemainder) < 1e-10);
+    }
   }
 });

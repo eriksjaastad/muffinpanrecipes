@@ -57,7 +57,7 @@
 
   function guidanceFor(input) {
     if (input.family === 'meat') {
-      var poultry = input.meatType === 'poultry';
+      var poultry = input.meatType === 'poultryOnly' || input.meatType === 'mixedPoultry';
       var firstCheck = null;
       if (input.panPreset === 'mini') {
         firstCheck = 'Published one-ounce mini meatloaves suggest a first check at 15–20 minutes in a 350–375°F oven.';
@@ -129,14 +129,23 @@
     if (!Number.isSafeInteger(input.cavityCount) || input.cavityCount < 1) {
       return invalid('cavity-count', 'Cavity count must be a whole number greater than 0.');
     }
-    if (input.family === 'meat' && ['redMeat', 'poultry'].indexOf(input.meatType) === -1) {
-      return invalid('meat-type', 'Choose the ground-meat type.');
+    if (input.family === 'meat' && ['noPoultry', 'poultryOnly', 'mixedPoultry'].indexOf(input.meatType) === -1) {
+      return invalid('meat-type', 'Choose whether the mixture contains poultry.');
     }
     if (input.family === 'quickBread' && input.panPreset === 'standard' && !QUICK_BREAD_SCHEDULES[input.ovenF]) {
       return invalid('oven-temperature', 'Choose 350, 375, or 400°F for standard-well quick bread.');
     }
 
-    var completePortions = Math.floor((mixtureCups + Number.EPSILON * 8) / input.portionCups);
+    var quotient = mixtureCups / input.portionCups;
+    var nearestWhole = Math.round(quotient);
+    // Decimal form values such as 16.08 / 0.67 can land one representable
+    // float below an integer. Scale the tolerance with the quotient so those
+    // exact decimal ratios remain whole without rounding genuinely partial
+    // portions up.
+    var quotientTolerance = Number.EPSILON * Math.max(1, Math.abs(quotient)) * 8;
+    var completePortions = Math.abs(quotient - nearestWhole) <= quotientTolerance
+      ? nearestWhole
+      : Math.floor(quotient);
     if (!Number.isSafeInteger(completePortions)) {
       return invalid(estimatedSource ? 'source-pan-capacity' : 'mixture-cups', 'Prepared mixture is too large to calculate safely.');
     }
