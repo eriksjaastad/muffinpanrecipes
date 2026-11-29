@@ -149,6 +149,10 @@ def test_meat_selector_changes_thermometer_endpoint(
     expect(page.locator("#portion-cups")).to_have_value("0.5")
     expect(page.locator("#meat-fields")).to_be_visible()
     expect(page.locator("#quick-bread-fields")).to_be_hidden()
+    _submit(page)
+    expect(page.locator("#converter-error")).to_contain_text(
+        "Choose whether the mixture contains poultry"
+    )
     page.locator("#meat-type").select_option("poultryOnly")
     _submit(page)
 
@@ -206,7 +210,7 @@ def test_portion_cannot_exceed_measured_well_capacity(
     _submit(page)
 
     expect(page.locator("#converter-error")).to_have_text(
-        "Portion per well must be greater than 0 and no more than the well’s brim capacity."
+        "Portion per well must be at least 0.001 cup and no more than the well’s brim capacity."
     )
     expect(page.locator("#portion-cups")).to_have_attribute("aria-invalid", "true")
     expect(page.locator("#converter-results")).to_be_hidden()

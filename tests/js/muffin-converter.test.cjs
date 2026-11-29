@@ -153,6 +153,8 @@ test('invalid capacity, portion, count, and source inputs identify their fields'
     [{ panCapacityCups: 0 }, 'pan-capacity'],
     [{ sourceMode: 'recipePan', sourcePanCapacityCups: 0, sourceFillFraction: 0.5 }, 'source-pan-capacity'],
     [{ sourceMode: 'recipePan', sourcePanCapacityCups: 6, sourceFillFraction: 1.1 }, 'source-fill'],
+    [{ family: 'meat', meatType: '' }, 'meat-type'],
+    [{ mixtureCups: 1000000000000000.5, portionCups: 1, panCapacityCups: 1 }, 'mixture-cups'],
   ];
   for (const [override, field] of cases) {
     const result = planMuffinPortions({ ...DEFAULT_INPUT, ...override });

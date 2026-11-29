@@ -62,7 +62,7 @@
                 <div class="converter-field">
                     <label for="recipe-family">Recipe family</label>
                     <select id="recipe-family">
-                        <option value="quickBread">Quick bread or cake-like batter</option>
+                        <option value="quickBread">Quick-bread batter</option>
                         <option value="meat">Meatloaf or other ground-meat mixture</option>
                         <option value="generic">Generic prepared mixture</option>
                     </select>
@@ -76,7 +76,7 @@
                 </div>
                 <div id="measured-source-fields" class="converter-field">
                     <label for="mixture-cups">Total prepared mixture (cups)</label>
-                    <input id="mixture-cups" type="number" inputmode="decimal" step="0.01" min="0" value="4">
+                    <input id="mixture-cups" type="number" inputmode="decimal" step="0.01" min="0.001" max="1000" value="4">
                 </div>
                 <p class="converter-hint">Measure the raw prepared mixture before cooking. Do not subtract a guessed “crust volume”: the crust forms during cooking, and meat mixtures also shrink.</p>
                 <div id="recipe-pan-fields" hidden>
@@ -93,7 +93,7 @@
                     </div>
                     <div id="custom-source-pan-field" class="converter-field" hidden>
                         <label for="source-pan-capacity">Custom original pan brim capacity (cups)</label>
-                        <input id="source-pan-capacity" type="number" inputmode="decimal" step="0.01" min="0" value="6">
+                        <input id="source-pan-capacity" type="number" inputmode="decimal" step="0.01" min="0.001" max="1000" value="6">
                     </div>
                     <div class="converter-field">
                         <label for="source-fill">How full is the original pan in the recipe?</label>
@@ -124,11 +124,11 @@
                 <p id="capacity-hint" class="converter-hint">Preset capacities are nominal, not promises. Even “standard” wells vary by manufacturer. For the most accurate plan, fill one well with water to the rim, measure it, and choose custom.</p>
                 <div id="custom-pan-field" class="converter-field" hidden>
                     <label for="pan-capacity">Measured brim capacity of one well (cups)</label>
-                    <input id="pan-capacity" type="number" inputmode="decimal" step="0.01" min="0" value="0.5">
+                    <input id="pan-capacity" type="number" inputmode="decimal" step="0.01" min="0.001" max="100" value="0.5">
                 </div>
                 <div class="converter-field">
                     <label for="portion-cups">Usable portion per well (cups)</label>
-                    <input id="portion-cups" type="number" inputmode="decimal" step="0.01" min="0" value="0.3333" aria-describedby="portion-hint">
+                    <input id="portion-cups" type="number" inputmode="decimal" step="0.001" min="0.001" max="100" value="0.3333" aria-describedby="portion-hint">
                 </div>
                 <p id="portion-hint" class="converter-hint">Editable because recipes and desired fill differ. Meatloaf defaults to a full well; cake-like batter uses published scoop amounts. The portion cannot exceed the well’s brim capacity.</p>
                 <div class="converter-field">
@@ -153,6 +153,7 @@
                 <div id="meat-fields" class="converter-field" hidden>
                     <label for="meat-type">Does the mixture contain poultry?</label>
                     <select id="meat-type">
+                        <option value="" selected>Choose one</option>
                         <option value="noPoultry">No poultry: ground beef, pork, or lamb — 160°F</option>
                         <option value="poultryOnly">Ground chicken or turkey — 165°F</option>
                         <option value="mixedPoultry">Mixed meats including any poultry — 165°F</option>
@@ -179,8 +180,8 @@
             <table>
                 <tbody>
                     <tr><th scope="row">Complete portions</th><td id="complete-portions"></td></tr>
-                    <tr><th scope="row">Full trays</th><td id="full-trays"></td></tr>
-                    <tr><th scope="row">Partial final tray</th><td id="partial-tray"></td></tr>
+                    <tr><th scope="row">Full pan loads</th><td id="full-trays"></td></tr>
+                    <tr><th scope="row">Partial final pan load</th><td id="partial-tray"></td></tr>
                     <tr><th scope="row">Mixture left over</th><td id="remainder"></td></tr>
                     <tr><th scope="row">Portion per well</th><td id="portion-result"></td></tr>
                     <tr><th scope="row">Well reference</th><td id="capacity-result"></td></tr>

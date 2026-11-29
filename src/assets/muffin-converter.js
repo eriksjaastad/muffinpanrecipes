@@ -29,6 +29,9 @@
   };
   var FAMILIES = ['meat', 'quickBread', 'generic'];
   var PAN_PRESETS = ['mini', 'standard', 'jumbo', 'deep', 'muffinTop', 'custom'];
+  var MAX_MIXTURE_CUPS = 1000;
+  var MAX_WELL_CAPACITY_CUPS = 100;
+  var MIN_PORTION_CUPS = 0.001;
 
   function isPositiveNumber(value) {
     return typeof value === 'number' && Number.isFinite(value) && value > 0;
@@ -101,16 +104,16 @@
     var mixtureCups;
     var estimatedSource = input.sourceMode === 'recipePan';
     if (estimatedSource) {
-      if (!isPositiveNumber(input.sourcePanCapacityCups)) {
-        return invalid('source-pan-capacity', 'Original pan brim capacity must be greater than 0 cups.');
+      if (!isPositiveNumber(input.sourcePanCapacityCups) || input.sourcePanCapacityCups > MAX_MIXTURE_CUPS) {
+        return invalid('source-pan-capacity', 'Original pan brim capacity must be greater than 0 and no more than 1,000 cups.');
       }
       if (!isPositiveNumber(input.sourceFillFraction) || input.sourceFillFraction > 1) {
         return invalid('source-fill', 'Original pan fill must be between 0 and full.');
       }
       mixtureCups = input.sourcePanCapacityCups * input.sourceFillFraction;
     } else if (input.sourceMode === 'measured') {
-      if (!isPositiveNumber(input.mixtureCups)) {
-        return invalid('mixture-cups', 'Prepared mixture must be greater than 0 cups.');
+      if (!isPositiveNumber(input.mixtureCups) || input.mixtureCups > MAX_MIXTURE_CUPS) {
+        return invalid('mixture-cups', 'Prepared mixture must be greater than 0 and no more than 1,000 cups.');
       }
       mixtureCups = input.mixtureCups;
     } else {
@@ -120,11 +123,11 @@
     if (PAN_PRESETS.indexOf(input.panPreset) === -1) {
       return invalid('pan-preset', 'Choose a supported target pan format.');
     }
-    if (!isPositiveNumber(input.panCapacityCups)) {
-      return invalid('pan-capacity', 'Target well brim capacity must be greater than 0 cups.');
+    if (!isPositiveNumber(input.panCapacityCups) || input.panCapacityCups > MAX_WELL_CAPACITY_CUPS) {
+      return invalid('pan-capacity', 'Target well brim capacity must be greater than 0 and no more than 100 cups.');
     }
-    if (!isPositiveNumber(input.portionCups) || input.portionCups > input.panCapacityCups) {
-      return invalid('portion-cups', 'Portion per well must be greater than 0 and no more than the well’s brim capacity.');
+    if (!isPositiveNumber(input.portionCups) || input.portionCups < MIN_PORTION_CUPS || input.portionCups > input.panCapacityCups) {
+      return invalid('portion-cups', 'Portion per well must be at least 0.001 cup and no more than the well’s brim capacity.');
     }
     if (!Number.isSafeInteger(input.cavityCount) || input.cavityCount < 1) {
       return invalid('cavity-count', 'Cavity count must be a whole number greater than 0.');
@@ -136,21 +139,36 @@
       return invalid('oven-temperature', 'Choose 350, 375, or 400°F for standard-well quick bread.');
     }
 
-    var quotient = mixtureCups / input.portionCups;
-    var nearestWhole = Math.round(quotient);
-    // Decimal form values such as 16.08 / 0.67 can land one representable
-    // float below an integer. Scale the tolerance with the quotient so those
-    // exact decimal ratios remain whole without rounding genuinely partial
-    // portions up.
-    var quotientTolerance = Number.EPSILON * Math.max(1, Math.abs(quotient)) * 8;
-    var completePortions = Math.abs(quotient - nearestWhole) <= quotientTolerance
-      ? nearestWhole
-      : Math.floor(quotient);
+    // Convert the normalized decimal form values to integer ratios before
+    // division. This preserves exact ratios such as 16.08 / 0.67 without an
+    // epsilon that could round a genuinely partial portion upward.
+    function decimalRatio(value) {
+      var parts = value.toString().toLowerCase().split('e');
+      var coefficient = parts[0];
+      var exponent = parts.length === 2 ? Number(parts[1]) : 0;
+      var decimalAt = coefficient.indexOf('.');
+      var fractionLength = decimalAt === -1 ? 0 : coefficient.length - decimalAt - 1;
+      var digits = coefficient.replace('.', '');
+      var scale = fractionLength - exponent;
+      if (scale >= 0) return { numerator: BigInt(digits), denominator: 10n ** BigInt(scale) };
+      return { numerator: BigInt(digits) * (10n ** BigInt(-scale)), denominator: 1n };
+    }
+    var mixtureRatio = decimalRatio(mixtureCups);
+    var portionRatio = decimalRatio(input.portionCups);
+    var dividend = mixtureRatio.numerator * portionRatio.denominator;
+    var divisor = mixtureRatio.denominator * portionRatio.numerator;
+    var completePortionsBig = dividend / divisor;
+    if (completePortionsBig > BigInt(Number.MAX_SAFE_INTEGER)) {
+      return invalid(estimatedSource ? 'source-pan-capacity' : 'mixture-cups', 'Prepared mixture is too large to calculate safely.');
+    }
+    var completePortions = Number(completePortionsBig);
     if (!Number.isSafeInteger(completePortions)) {
       return invalid(estimatedSource ? 'source-pan-capacity' : 'mixture-cups', 'Prepared mixture is too large to calculate safely.');
     }
-    var remainderCups = mixtureCups - completePortions * input.portionCups;
-    if (Math.abs(remainderCups) < 1e-10) remainderCups = 0;
+    var remainderNumerator = dividend % divisor;
+    var remainderDenominator = mixtureRatio.denominator * portionRatio.denominator;
+    var remainderCups = Number(remainderNumerator) / Number(remainderDenominator);
+    if (remainderCups <= Number.EPSILON * Math.max(1, mixtureCups) * 8) remainderCups = 0;
 
     return {
       ok: true,
