@@ -91,10 +91,14 @@
     };
   }
 
-  var api = { convertLoafToMuffins: convertLoafToMuffins };
+  var api = { convertLoafToMuffins: convertLoafToMuffins, LIMITS: LIMITS };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
+  }
+
+  if (typeof window !== 'undefined') {
+    window.MuffinConverter = api;
   }
 
   if (typeof document !== 'undefined') {

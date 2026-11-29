@@ -17,14 +17,7 @@ from playwright.sync_api import Page, expect
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "src" / "assets"
 
-# Must equal LIMITS in src/assets/muffin-converter.js (pan depth is [1, 4]).
-LIMITS = {
-    "pan-length": (5, 12),
-    "pan-width": (2, 6),
-    "pan-depth": (1, 4),
-    "loaf-oven": (250, 450),
-    "loaf-minutes": (30, 120),
-}
+INPUT_IDS = ["pan-length", "pan-width", "pan-depth", "loaf-oven", "loaf-minutes"]
 
 
 @pytest.fixture
@@ -75,11 +68,48 @@ def _open(page: Page, base: str) -> None:
     page.goto(f"{base}/muffin-converter")
 
 
+def _js_limits(page: Page) -> dict:
+    return page.evaluate("() => window.MuffinConverter.LIMITS")
+
+
+def _limit_for(page: Page, input_id: str) -> dict:
+    return next(entry for entry in _js_limits(page).values() if entry["id"] == input_id)
+
+
 def test_numeric_inputs_min_max_match_js_limits(page: Page, converter_url: str) -> None:
     _open(page, converter_url)
-    for input_id, (low, high) in LIMITS.items():
-        field = page.locator(f"#{input_id}")
-        assert (float(field.get_attribute("min")), float(field.get_attribute("max"))) == (low, high), input_id
+    for entry in _js_limits(page).values():
+        low, high = entry["range"]
+        field = page.locator(f"#{entry['id']}")
+        min_max = (float(field.get_attribute("min")), float(field.get_attribute("max")))
+        assert min_max == (low, high), entry["id"]
+
+
+@pytest.mark.parametrize("input_id", INPUT_IDS)
+def test_limit_boundaries_accept_inclusive_range_and_reject_outside(
+    page: Page, converter_url: str, input_id: str
+) -> None:
+    _open(page, converter_url)
+    entry = _limit_for(page, input_id)
+    low, high = entry["range"]
+    field = page.locator(f"#{input_id}")
+    results = page.locator("#converter-results")
+    error = page.locator("#converter-error")
+    convert = page.get_by_role("button", name="Convert")
+
+    for value in (low, high):
+        field.fill(str(value))
+        convert.click()
+        expect(results).to_be_visible()
+        expect(error).to_have_text("")
+        expect(field).not_to_have_attribute("aria-invalid", "true")
+
+    for value in (low - 1, high + 1):
+        field.fill(str(value))
+        convert.click()
+        expect(error).to_have_text(f"{entry['label']} must be {low}–{high} {entry['unit']}.")
+        expect(field).to_have_attribute("aria-invalid", "true")
+        expect(results).to_be_hidden()
 
 
 def test_default_submit_shows_results_and_focuses_heading(page: Page, converter_url: str) -> None:
