@@ -104,6 +104,7 @@ test('preset capacities and evidence-backed quick-bread portions stay distinct',
   assert.equal(defaultPortionCups('quickBread', 'jumbo', 1), 0.5);
   assert.equal(defaultPortionCups('meat', 'standard', 0.5), 0.5);
   assert.equal(defaultPortionCups('generic', 'standard', 0.5), 0.375);
+  assert.equal(SOURCE_PAN_CAPACITIES.rectangle913, 14.5);
 });
 
 test('meat guidance uses thermometer endpoints and only supported first-check formats', () => {
@@ -174,11 +175,14 @@ test('generic mixture gets portion math without an invented cooking time', () =>
 test('invalid capacity, portion, count, and source inputs identify their fields', () => {
   const cases = [
     [{ mixtureCups: 0 }, 'mixture-cups'],
+    [{ mixtureCups: 0.0001 }, 'mixture-cups'],
     [{ portionCups: 0.6 }, 'portion-cups'],
     [{ cavityCount: 2.5 }, 'cavity-count'],
     [{ cavityCount: 1001 }, 'cavity-count'],
     [{ panCapacityCups: 0 }, 'pan-capacity'],
+    [{ panCapacityCups: 0.0001, portionCups: 0.0001 }, 'pan-capacity'],
     [{ sourceMode: 'recipePan', sourcePanCapacityCups: 0, sourceFillNumerator: 1, sourceFillDenominator: 2 }, 'source-pan-capacity'],
+    [{ sourceMode: 'recipePan', sourcePanCapacityCups: 0.0001, sourceFillNumerator: 1, sourceFillDenominator: 2 }, 'source-pan-capacity'],
     [{ sourceMode: 'recipePan', sourcePanCapacityCups: 6, sourceFillNumerator: 3, sourceFillDenominator: 2 }, 'source-fill'],
     [{ family: 'meat', meatType: '' }, 'meat-type'],
     [{ mixtureCups: 1000000000000000.5, portionCups: 1, panCapacityCups: 1 }, 'mixture-cups'],

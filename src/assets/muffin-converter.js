@@ -20,7 +20,7 @@
     loaf9: 8,
     square8: 8,
     square9: 10,
-    rectangle913: 14
+    rectangle913: 14.5
   };
   var QUICK_BREAD_SCHEDULES = {
     350: { range: 'about 30 minutes', firstCheck: 30 },
@@ -117,8 +117,8 @@
     var mixtureRatio;
     var estimatedSource = input.sourceMode === 'recipePan';
     if (estimatedSource) {
-      if (!isPositiveNumber(input.sourcePanCapacityCups) || input.sourcePanCapacityCups > MAX_MIXTURE_CUPS) {
-        return invalid('source-pan-capacity', 'Original pan brim capacity must be greater than 0 and no more than 1,000 cups.');
+      if (!isPositiveNumber(input.sourcePanCapacityCups) || input.sourcePanCapacityCups < MIN_PORTION_CUPS || input.sourcePanCapacityCups > MAX_MIXTURE_CUPS) {
+        return invalid('source-pan-capacity', 'Original pan brim capacity must be at least 0.001 and no more than 1,000 cups.');
       }
       if (!Number.isSafeInteger(input.sourceFillNumerator) ||
           !Number.isSafeInteger(input.sourceFillDenominator) ||
@@ -134,8 +134,8 @@
       };
       mixtureCups = Number(mixtureRatio.numerator) / Number(mixtureRatio.denominator);
     } else if (input.sourceMode === 'measured') {
-      if (!isPositiveNumber(input.mixtureCups) || input.mixtureCups > MAX_MIXTURE_CUPS) {
-        return invalid('mixture-cups', 'Prepared mixture must be greater than 0 and no more than 1,000 cups.');
+      if (!isPositiveNumber(input.mixtureCups) || input.mixtureCups < MIN_PORTION_CUPS || input.mixtureCups > MAX_MIXTURE_CUPS) {
+        return invalid('mixture-cups', 'Prepared mixture must be at least 0.001 and no more than 1,000 cups.');
       }
       mixtureCups = input.mixtureCups;
       mixtureRatio = decimalRatio(mixtureCups);
@@ -146,8 +146,8 @@
     if (PAN_PRESETS.indexOf(input.panPreset) === -1) {
       return invalid('pan-preset', 'Choose a supported target pan format.');
     }
-    if (!isPositiveNumber(input.panCapacityCups) || input.panCapacityCups > MAX_WELL_CAPACITY_CUPS) {
-      return invalid('pan-capacity', 'Target well brim capacity must be greater than 0 and no more than 100 cups.');
+    if (!isPositiveNumber(input.panCapacityCups) || input.panCapacityCups < MIN_PORTION_CUPS || input.panCapacityCups > MAX_WELL_CAPACITY_CUPS) {
+      return invalid('pan-capacity', 'Target well brim capacity must be at least 0.001 and no more than 100 cups.');
     }
     if (!isPositiveNumber(input.portionCups) || input.portionCups < MIN_PORTION_CUPS || input.portionCups > input.panCapacityCups) {
       return invalid('portion-cups', 'Portion per well must be at least 0.001 cup and no more than the well’s brim capacity.');

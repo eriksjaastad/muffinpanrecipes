@@ -216,6 +216,34 @@ def test_portion_cannot_exceed_measured_well_capacity(
     expect(page.locator("#converter-results")).to_be_hidden()
 
 
+def test_subminimum_measured_mixture_fails_in_calculation_layer(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#mixture-cups").fill("0.0001")
+    _submit(page)
+
+    expect(page.locator("#converter-error")).to_contain_text("at least 0.001")
+    expect(page.locator("#mixture-cups")).to_have_attribute("aria-invalid", "true")
+    expect(page.locator("#converter-results")).to_be_hidden()
+
+
+def test_subminimum_custom_source_pan_fails_in_calculation_layer(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#source-mode").select_option("recipePan")
+    page.locator("#source-pan").select_option("custom")
+    page.locator("#source-pan-capacity").fill("0.0001")
+    _submit(page)
+
+    expect(page.locator("#converter-error")).to_contain_text("at least 0.001")
+    expect(page.locator("#source-pan-capacity")).to_have_attribute(
+        "aria-invalid", "true"
+    )
+    expect(page.locator("#converter-results")).to_be_hidden()
+
+
 def test_results_preserve_source_links_and_capacity_disclosure(
     page: Page, converter_url: str
 ) -> None:
