@@ -131,6 +131,10 @@
             "dest": "/src/about.html"
         },
         {
+            "src": "/muffin-converter",
+            "dest": "/src/muffin-converter.html"
+        },
+        {
             "src": "/",
             "dest": "/src/index.html"
         },

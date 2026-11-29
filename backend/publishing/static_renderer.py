@@ -19,6 +19,7 @@ SITE_BASE = "https://muffinpanrecipes.com"
 RECIPES_CANONICAL = f"{SITE_BASE}/recipes"
 ABOUT_CANONICAL = f"{SITE_BASE}/about"
 PRIVACY_CANONICAL = f"{SITE_BASE}/privacy"
+MUFFIN_CONVERTER_CANONICAL = f"{SITE_BASE}/muffin-converter"
 CATEGORY_ORDER = ["Breakfast", "Savory", "Sweet", "Party"]
 
 # The collection page has no single recipe photo of its own, so it reuses the
@@ -167,6 +168,7 @@ def render_sitemap(recipes: list[dict]) -> str:
         f"  <url><loc>{SITE_BASE}/this-week</loc></url>",
         f"  <url><loc>{ABOUT_CANONICAL}</loc></url>",
         f"  <url><loc>{PRIVACY_CANONICAL}</loc></url>",
+        f"  <url><loc>{MUFFIN_CONVERTER_CANONICAL}</loc></url>",
     ]
     for recipe in recipes:
         slug = recipe.get("slug")
