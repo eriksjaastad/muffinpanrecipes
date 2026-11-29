@@ -39,7 +39,19 @@ test('supported quick-bread schedules use the stated temperature windows', () =>
 
 test('yield scales approximately with prepared batter volume', () => {
   assert.equal(convertQuickBreadToMuffins({ batterCups: 2, ovenF: 375 }).yieldCount, 6);
-  assert.equal(convertQuickBreadToMuffins({ batterCups: 4.5, ovenF: 375 }).yieldCount, 14);
+  assert.equal(convertQuickBreadToMuffins({ batterCups: 4.5, ovenF: 375 }).yieldCount, 13);
+});
+
+test('every accepted yield fits within the supplied batter', () => {
+  for (let hundredths = 34; hundredths <= 2000; hundredths += 1) {
+    const batterCups = hundredths / 100;
+    const result = convertQuickBreadToMuffins({ batterCups, ovenF: 350 });
+    assert.equal(result.ok, true, String(batterCups));
+    assert.ok(
+      result.yieldCount * result.portionCups <= batterCups + Number.EPSILON * 8,
+      `planned ${result.yieldCount} portions from ${batterCups} cups`,
+    );
+  }
 });
 
 test('prepared batter volume must be a positive number', () => {
@@ -49,6 +61,13 @@ test('prepared batter volume must be a positive number', () => {
     assert.equal(result.ok, false, String(batterCups));
     assert.equal(result.field, 'batter-cups');
   }
+});
+
+test('less than one standard-muffin portion is rejected', () => {
+  const result = convertQuickBreadToMuffins({ batterCups: 0.25, ovenF: 350 });
+  assert.equal(result.ok, false);
+  assert.equal(result.field, 'batter-cups');
+  assert.match(result.error, /at least 1\/3 cup/);
 });
 
 test('a volume that would overflow the yield fails closed', () => {

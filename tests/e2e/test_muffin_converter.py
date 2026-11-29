@@ -68,7 +68,7 @@ def _open(page: Page, base: str) -> None:
 
 def test_form_uses_batter_volume_and_supported_schedule(page: Page, converter_url: str) -> None:
     _open(page, converter_url)
-    expect(page.locator("#batter-cups")).to_have_attribute("min", "0")
+    expect(page.locator("#batter-cups")).to_have_attribute("min", "0.34")
     expect(page.locator("#oven-temperature option")).to_have_count(3)
     expect(page.locator("body")).not_to_contain_text("Loaf pan inside size")
     expect(page.locator("body")).not_to_contain_text("mini")
@@ -123,6 +123,17 @@ def test_batter_volume_outside_range_shows_error_and_hides_results(
     expect(page.locator("#converter-results")).to_be_hidden()
 
 
+def test_less_than_one_portion_is_rejected(page: Page, converter_url: str) -> None:
+    _open(page, converter_url)
+    page.locator("#batter-cups").fill("0.25")
+    page.get_by_role("button", name="Plan my muffins").click()
+
+    expect(page.locator("#converter-error")).to_have_text(
+        "Prepared batter must be at least 1/3 cup to plan one standard muffin."
+    )
+    expect(page.locator("#converter-results")).to_be_hidden()
+
+
 def test_results_include_authoritative_source_links_and_method_caveats(
     page: Page, converter_url: str
 ) -> None:
@@ -133,5 +144,7 @@ def test_results_include_authoritative_source_links_and_method_caveats(
     expect(results).to_contain_text("three-quarters to nearly full")
     expect(results).to_contain_text("no wet batter")
     expect(results).to_contain_text("cavity")
+    expect(results).to_contain_text("does not change the leavening, sugar, fat, or egg")
+    expect(results).to_contain_text("dome, sink, dry out")
     expect(results.locator('a[href*="kingarthurbaking.com"]')).to_have_count(1)
     expect(results.locator('a[href*="nordicware.com"]')).to_have_count(1)

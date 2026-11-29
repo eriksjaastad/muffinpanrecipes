@@ -9,7 +9,6 @@
 (function () {
   'use strict';
 
-  var STANDARD_MUFFINS_PER_CUP = 3;
   var PORTION_CUPS = 1 / 3;
   var LIMITS = {
     batterCups: { id: 'batter-cups', label: 'Prepared batter', unit: 'cups' }
@@ -46,6 +45,13 @@
         error: LIMITS.batterCups.label + ' must be greater than 0 ' + LIMITS.batterCups.unit + '.'
       };
     }
+    if (batterCups < PORTION_CUPS) {
+      return {
+        ok: false,
+        field: LIMITS.batterCups.id,
+        error: LIMITS.batterCups.label + ' must be at least 1/3 cup to plan one standard muffin.'
+      };
+    }
     if (!isSupportedOven(input && input.ovenF)) {
       return {
         ok: false,
@@ -54,7 +60,7 @@
       };
     }
 
-    var yieldCount = Math.round(batterCups * STANDARD_MUFFINS_PER_CUP);
+    var yieldCount = Math.floor((batterCups / PORTION_CUPS) + Number.EPSILON);
     if (!Number.isSafeInteger(yieldCount)) {
       return {
         ok: false,
