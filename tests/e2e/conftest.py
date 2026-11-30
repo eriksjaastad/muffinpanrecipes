@@ -91,10 +91,11 @@ def _seed_isolated_project(root: Path) -> None:
         ("e2e-approve-cups", "E2E Approve Cups"),
         ("e2e-reject-cups", "E2E Reject Cups"),
         ("e2e-rollback-cups", "E2E Rollback Cups"),
+        ("e2e-finalize-cups", "E2E Finalize Cups"),
     ):
         image = (
             "/assets/images/e2e-published-fixture.svg"
-            if slug == "e2e-rollback-cups"
+            if slug in {"e2e-rollback-cups", "e2e-finalize-cups"}
             else "/assets/images/e2e-browser-fixture.svg"
         )
         recipes_catalog.append({

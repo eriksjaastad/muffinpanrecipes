@@ -178,7 +178,7 @@ def test_published_recipe_image_page_queues_versioned_request_without_changing_c
         assert saved["request"]["requested_by"].startswith("editor-")
         assert "erik@example.com" not in json.dumps(saved)
         assert "Keep every muffin seated inside a deep well." not in json.dumps(saved)
-        assert saved["request"]["comments"].startswith("sealed:v1:")
+        assert saved["request"]["comments"].startswith("sealed:v2:")
     finally:
         client._storage_patcher.stop()  # type: ignore[attr-defined]
 
@@ -313,5 +313,60 @@ def test_admin_rollback_queues_restore_without_mutating_catalog(tmp_path: Path) 
         assert response.status_code == 200
         assert response.json()["state"] == image_revision.ROLLING_BACK
         assert json.loads(store._catalog)["recipes"][0]["image"] == live_row["image"]
+    finally:
+        client._storage_patcher.stop()  # type: ignore[attr-defined]
+
+
+def test_admin_finalization_explicitly_keeps_live_hero_and_allows_next_request(
+    tmp_path: Path,
+) -> None:
+    old_row = {
+        "slug": "classic-blueberry-muffins",
+        "title": "Classic Blueberry Muffins",
+        "episode_id": "2026-W31",
+        "image": "/blob-images/old/hero.webp",
+    }
+    store = FakeStore(_catalog(old_row))
+    _ready_revision(store)
+    image_revision.decide(
+        store,
+        "classic-blueberry-muffins",
+        action="select",
+        candidate_id="candidate-one",
+        actor="erik@example.com",
+    )
+    view = image_revision.begin_publication(
+        store,
+        "classic-blueberry-muffins",
+        actor="saga-mini",
+        current_hero_url=old_row["image"],
+        target_catalog_url="/blob-images/revisions/candidate-one.webp",
+        previous_episode_hero_url=None,
+        previous_catalog_entry=old_row,
+    )
+    image_revision.mark_published(
+        store,
+        "classic-blueberry-muffins",
+        expected_job_id=view.request["job_id"],
+        proof={"catalog_sha256": "a" * 64, "recipe_page_sha256": "b" * 64},
+    )
+    live_row = {**old_row, "image": "/blob-images/revisions/candidate-one.webp"}
+    store._catalog = _catalog(live_row)
+    client = _client(store, tmp_path)
+    try:
+        response = client.post(
+            "/admin/recipes/classic-blueberry-muffins/images/finalize",
+            headers={"Origin": "http://testserver"},
+        )
+        assert response.status_code == 200
+        assert response.json()["state"] == image_revision.FINALIZED
+        assert json.loads(store._catalog)["recipes"][0]["image"] == live_row["image"]
+        requested = client.post(
+            "/admin/recipes/classic-blueberry-muffins/images/request",
+            headers={"Origin": "http://testserver"},
+            json={"comments": "Try another composition."},
+        )
+        assert requested.status_code == 200
+        assert requested.json()["state"] == image_revision.REQUESTED
     finally:
         client._storage_patcher.stop()  # type: ignore[attr-defined]

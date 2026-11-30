@@ -80,5 +80,6 @@ def _seed_revision(slug: str, *, published: bool = False) -> None:
 _seed_revision("e2e-approve-cups")
 _seed_revision("e2e-reject-cups")
 _seed_revision("e2e-rollback-cups", published=True)
+_seed_revision("e2e-finalize-cups", published=True)
 
 app = create_admin_app(project_root=project_root)

@@ -28,6 +28,12 @@
 
     <section class="bg-white border border-slate-200 rounded-xl p-6">
       <h2 class="text-lg font-semibold text-slate-900">Request a new shoot</h2>
+      {% if revision.state == 'published' %}
+      <p class="text-sm text-amber-800 mt-2">
+        Choose whether to restore the previous hero or keep the current hero before queuing another shoot.
+        This preserves the existing rollback until you explicitly retire it.
+      </p>
+      {% else %}
       <p class="text-sm text-slate-600 mt-1">
         Tell Saga exactly what is wrong or what should change. This queues generation on the Mini;
         it does not replace the live image.
@@ -40,6 +46,7 @@
         <button id="request-revision" class="px-4 py-2 rounded bg-slate-900 text-white hover:bg-slate-700">Queue new photos</button>
         <span id="request-status" class="text-sm text-slate-600" aria-live="polite"></span>
       </div>
+      {% endif %}
     </section>
 
     <section class="bg-white border border-slate-200 rounded-xl p-6">
@@ -95,6 +102,9 @@
         <button id="rollback-revision" class="mt-3 px-3 py-2 rounded border border-amber-400 text-amber-900 text-sm hover:bg-amber-50">
           Restore previous hero
         </button>
+        <button id="finalize-revision" class="mt-3 ml-2 px-3 py-2 rounded border border-slate-400 text-slate-900 text-sm hover:bg-slate-50">
+          Keep current hero and close rollback
+        </button>
         <span id="rollback-status" class="ml-3 text-sm text-slate-600" aria-live="polite"></span>
       </div>
       {% endif %}
@@ -104,7 +114,7 @@
   <script>
     const button = document.getElementById('request-revision');
     const status = document.getElementById('request-status');
-    button.addEventListener('click', async () => {
+    button?.addEventListener('click', async () => {
       button.disabled = true;
       status.textContent = 'Saving request…';
       try {
@@ -164,6 +174,22 @@
       } catch (error) {
         output.textContent = error.message;
         rollback.disabled = false;
+      }
+    });
+    const finalize = document.getElementById('finalize-revision');
+    if (finalize) finalize.addEventListener('click', async () => {
+      const output = document.getElementById('rollback-status');
+      finalize.disabled = true;
+      output.textContent = 'Keeping current hero…';
+      try {
+        const response = await fetch('/admin/recipes/{{ recipe.slug }}/images/finalize', {method: 'POST'});
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || 'Finalization failed');
+        output.textContent = body.message;
+        window.location.reload();
+      } catch (error) {
+        output.textContent = error.message;
+        finalize.disabled = false;
       }
     });
   </script>

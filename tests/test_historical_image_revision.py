@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 
 import pytest
+from cryptography.fernet import Fernet
 
 from backend.storage import PhotoControlConflict
 from backend.utils import image_revision
@@ -68,7 +69,7 @@ def test_request_claim_generate_and_approve_one_passing_candidate():
     first = requested(store)
     assert first.state == image_revision.REQUESTED
     assert first.version == 1
-    assert first.request["comments"].startswith("sealed:v1:")
+    assert first.request["comments"].startswith("sealed:v2:")
     assert "pan rim" not in first.request["comments"]
     assert image_revision.open_private_text(first.request["comments"]) == (
         "Keep every muffin seated below the pan rim."
@@ -87,7 +88,7 @@ def test_request_claim_generate_and_approve_one_passing_candidate():
     )
     assert approved.state == image_revision.APPROVED
     assert approved.decision["candidate_id"] == "two"
-    assert approved.decision["comments"].startswith("sealed:v1:")
+    assert approved.decision["comments"].startswith("sealed:v2:")
     assert "pan depth" not in approved.decision["comments"]
     assert image_revision.open_private_text(approved.decision["comments"]) == (
         "This one has the right pan depth."
@@ -164,6 +165,19 @@ def test_comments_and_candidate_sets_are_bounded():
 def test_candidate_hash_helper_is_stable():
     assert image_revision.candidate_sha256(b"pixels") == image_revision.candidate_sha256(b"pixels")
     assert image_revision.candidate_sha256(b"pixels") != image_revision.candidate_sha256(b"other")
+
+
+def test_comment_keyring_survives_jwt_and_encryption_key_rotation(monkeypatch):
+    old_key = Fernet.generate_key().decode("ascii")
+    new_key = Fernet.generate_key().decode("ascii")
+    monkeypatch.setenv("IMAGE_REVISION_ENCRYPTION_KEYS", old_key)
+    monkeypatch.setenv("JWT_SECRET", "old-session-secret")
+    sealed = image_revision.seal_private_text("Keep the muffin inside the well.")
+
+    monkeypatch.setenv("IMAGE_REVISION_ENCRYPTION_KEYS", f"{new_key},{old_key}")
+    monkeypatch.setenv("JWT_SECRET", "rotated-session-secret")
+    assert image_revision.open_private_text(sealed) == "Keep the muffin inside the well."
+    assert image_revision.seal_private_text("new note") != sealed
 
 
 def test_worker_claim_and_completion_are_bound_to_exact_job_id():

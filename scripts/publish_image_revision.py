@@ -189,28 +189,7 @@ def _publish_locked(
     catalog, _ = _catalog(store)
     row_index, current_row = _row(catalog, recipe_slug)
     view = image_revision.read_view(store, recipe_slug)
-    if view.state == image_revision.APPROVED:
-        selected = image_revision.selected_candidate(view)
-        if not store.image_exists(selected["path"]):
-            raise RuntimeError("approved candidate PNG is no longer available")
-        # Candidate ingestion guarantees the canonical PNG. WebP siblings are
-        # intentionally best-effort, so they must never become the live source
-        # of truth unless their existence is separately proven.
-        target_catalog_url = _to_local_image_url(selected["url"])
-        episode = _load_episode(store, view.request["episode_id"])
-        previous_episode_hero = (
-            str(episode.get("hero_image_url") or "") if episode is not None else None
-        )
-        view = image_revision.begin_publication(
-            store,
-            recipe_slug,
-            actor=actor,
-            current_hero_url=str(current_row.get("image") or ""),
-            target_catalog_url=target_catalog_url,
-            previous_episode_hero_url=previous_episode_hero,
-            previous_catalog_entry=current_row,
-        )
-    elif view.state != image_revision.PUBLISHING:
+    if view.state != image_revision.PUBLISHING:
         raise RuntimeError("image revision is not approved or resumably publishing")
 
     publication = view.publication or {}
@@ -259,26 +238,32 @@ def publish(recipe_slug: str, *, actor: str, store=storage) -> image_revision.Re
         view = image_revision.read_view(store, recipe_slug)
         if view.state not in {image_revision.APPROVED, image_revision.PUBLISHING}:
             raise RuntimeError("image revision is not approved or resumably publishing")
+        if view.state == image_revision.APPROVED:
+            catalog, _ = _catalog(store)
+            _, current_row = _row(catalog, recipe_slug)
+            selected = image_revision.selected_candidate(view)
+            if not store.image_exists(selected["path"]):
+                raise RuntimeError("approved candidate PNG is no longer available")
+            episode = _load_episode(store, view.request["episode_id"])
+            previous_episode_hero = (
+                str(episode.get("hero_image_url") or "") if episode is not None else None
+            )
+            view = image_revision.begin_publication(
+                store,
+                recipe_slug,
+                actor=actor,
+                current_hero_url=str(current_row.get("image") or ""),
+                target_catalog_url=_to_local_image_url(selected["url"]),
+                previous_episode_hero_url=previous_episode_hero,
+                previous_catalog_entry=current_row,
+            )
         job_id = view.request["job_id"]
         operation = catalog_publication.claim(
             store, f"historical:{job_id}:publish",
         )
-        try:
-            return _publish_locked(
-                recipe_slug, actor=actor, publication_claim=operation, store=store,
-            )
-        except Exception:
-            # APPROVED proves begin_publication never checkpointed, so no
-            # public write can have started. A replacement request proves the
-            # old operation is no longer addressable. In either case the
-            # shared catalog claim must not outlive this failed attempt.
-            latest = image_revision.read_view(store, recipe_slug)
-            if latest.request and (
-                latest.request["job_id"] != job_id
-                or latest.state == image_revision.APPROVED
-            ):
-                catalog_publication.complete(store, operation)
-            raise
+        return _publish_locked(
+            recipe_slug, actor=actor, publication_claim=operation, store=store,
+        )
 
 
 def _rollback_locked(
@@ -291,11 +276,7 @@ def _rollback_locked(
     catalog, _ = _catalog(store)
     row_index, current_row = _row(catalog, recipe_slug)
     view = image_revision.read_view(store, recipe_slug)
-    if view.state == image_revision.PUBLISHED:
-        view = image_revision.begin_rollback(
-            store, recipe_slug, actor=actor, current_hero_url=str(current_row.get("image") or ""),
-        )
-    elif view.state != image_revision.ROLLING_BACK:
+    if view.state != image_revision.ROLLING_BACK:
         raise RuntimeError("image revision is not published or resumably rolling back")
     publication = view.publication or {}
     if current_row.get("image") not in {
@@ -347,25 +328,22 @@ def rollback(recipe_slug: str, *, actor: str, store=storage) -> image_revision.R
         view = image_revision.read_view(store, recipe_slug)
         if view.state not in {image_revision.PUBLISHED, image_revision.ROLLING_BACK}:
             raise RuntimeError("image revision is not published or resumably rolling back")
+        if view.state == image_revision.PUBLISHED:
+            catalog, _ = _catalog(store)
+            _, current_row = _row(catalog, recipe_slug)
+            view = image_revision.begin_rollback(
+                store,
+                recipe_slug,
+                actor=actor,
+                current_hero_url=str(current_row.get("image") or ""),
+            )
         job_id = view.request["job_id"]
         operation = catalog_publication.claim(
             store, f"historical:{job_id}:rollback",
         )
-        try:
-            return _rollback_locked(
-                recipe_slug, actor=actor, publication_claim=operation, store=store,
-            )
-        except Exception:
-            latest = image_revision.read_view(store, recipe_slug)
-            # PUBLISHED proves begin_rollback never checkpointed, so no
-            # rollback write can have started. Keep the claim only for the
-            # resumable ROLLING_BACK state.
-            if latest.request and (
-                latest.request["job_id"] != job_id
-                or latest.state == image_revision.PUBLISHED
-            ):
-                catalog_publication.complete(store, operation)
-            raise
+        return _rollback_locked(
+            recipe_slug, actor=actor, publication_claim=operation, store=store,
+        )
 
 
 def next_action(store=storage) -> dict[str, str] | None:

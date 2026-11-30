@@ -23,6 +23,14 @@ exposed to the MacBook or Internet.
    remains resumable in `publishing` state.
 7. A published revision exposes a rollback action. Rollback restores the exact
    prior catalog row and episode hero from the immutable checkpoint.
+8. Another shoot cannot replace a published revision's rollback checkpoint.
+   Erik must explicitly restore the prior hero or keep the current hero and
+   close that rollback before queuing the next shoot.
+
+Editorial comments use the dedicated, versioned
+`IMAGE_REVISION_ENCRYPTION_KEYS` keyring rather than the admin JWT secret. Put
+the newest Fernet key first and retain older keys for decryption during key
+rotation; rotating `JWT_SECRET` never affects stored comments.
 
 ## Mini worker commands
 

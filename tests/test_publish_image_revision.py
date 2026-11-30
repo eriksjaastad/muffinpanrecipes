@@ -150,6 +150,57 @@ def test_seed_publication_and_rollback_update_every_public_surface():
     assert OLD in store.pages[f"pages/recipes/{SLUG}/index.html"]
 
 
+def test_published_rollback_must_be_restored_or_explicitly_finalized_before_reshoot():
+    store = PublicationStore()
+    approve(store)
+    published = publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+
+    with pytest.raises(image_revision.ImageRevisionError, match="explicitly keep"):
+        image_revision.request_revision(
+            store,
+            recipe_slug=SLUG,
+            recipe_title="Classic Blueberry Muffins",
+            episode_id="second-shoot",
+            current_hero_url=current_row(store)["image"],
+            comments="Try a second composition.",
+            requested_by="erik@example.com",
+        )
+    assert image_revision.read_view(store, SLUG).publication == published.publication
+
+    finalized = image_revision.finalize_publication(
+        store,
+        SLUG,
+        actor="erik@example.com",
+        current_hero_url=current_row(store)["image"],
+    )
+    assert finalized.state == image_revision.FINALIZED
+    replacement = image_revision.request_revision(
+        store,
+        recipe_slug=SLUG,
+        recipe_title="Classic Blueberry Muffins",
+        episode_id="second-shoot",
+        current_hero_url=current_row(store)["image"],
+        comments="Try a second composition.",
+        requested_by="erik@example.com",
+    )
+    assert replacement.state == image_revision.REQUESTED
+
+
+def test_finalization_refuses_to_retire_rollback_after_live_hero_drift():
+    store = PublicationStore()
+    approve(store)
+    publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+
+    with pytest.raises(image_revision.ImageRevisionConflict, match="live hero changed"):
+        image_revision.finalize_publication(
+            store,
+            SLUG,
+            actor="erik@example.com",
+            current_hero_url="/blob-images/someone-else/hero.webp",
+        )
+    assert image_revision.read_view(store, SLUG).state == image_revision.PUBLISHED
+
+
 def test_episode_publication_pins_candidate_and_rollback_restores_old_pin():
     episode_id = "2026-W31"
     store = PublicationStore(episode_id=episode_id)
@@ -270,6 +321,14 @@ def test_rollback_precheck_failure_releases_claim_for_replacement_and_sunday(mon
     assert image_revision.read_view(store, SLUG).state == image_revision.PUBLISHED
 
     monkeypatch.setattr(store, "load_page_verified", original_loader)
+    sunday_claim = catalog_publication.claim(store, "sunday:after-rollback-precheck")
+    catalog_publication.complete(store, sunday_claim)
+    image_revision.finalize_publication(
+        store,
+        SLUG,
+        actor="erik@example.com",
+        current_hero_url=current_row(store)["image"],
+    )
     replacement = image_revision.request_revision(
         store,
         recipe_slug=SLUG,
@@ -280,13 +339,21 @@ def test_rollback_precheck_failure_releases_claim_for_replacement_and_sunday(mon
         requested_by="erik@example.com",
     )
     assert replacement.state == image_revision.REQUESTED
-    sunday_claim = catalog_publication.claim(store, "sunday:after-rollback-precheck")
-    catalog_publication.complete(store, sunday_claim)
 
 
 def test_historical_and_sunday_publishers_share_one_cross_runtime_claim(monkeypatch):
     store = PublicationStore()
     approved = approve(store)
+    selected = image_revision.selected_candidate(approved)
+    image_revision.begin_publication(
+        store,
+        SLUG,
+        actor="saga-mini",
+        current_hero_url=OLD,
+        target_catalog_url=selected["url"],
+        previous_episode_hero_url=None,
+        previous_catalog_entry=current_row(store),
+    )
     operation_id = f"historical:{approved.request['job_id']}:publish"
     held = catalog_publication.claim(store, operation_id)
     monkeypatch.setattr(episode_renderer, "storage", store)
@@ -378,63 +445,68 @@ def test_wrong_state_rollback_does_not_create_a_claim_and_publish_still_succeeds
     )
 
 
-def test_concurrent_reshoot_releases_old_publish_claim(monkeypatch):
+def test_hard_crash_after_publish_claim_keeps_checkpoint_resumable(monkeypatch):
     store = PublicationStore()
-    approved = approve(store)
+    approve(store)
     original_claim = catalog_publication.claim
 
-    def claim_then_replace(target, operation_id):
-        held = original_claim(target, operation_id)
+    def claim_then_crash(target, operation_id):
+        original_claim(target, operation_id)
+        raise SystemExit("simulated hard crash after claim")
+
+    monkeypatch.setattr(catalog_publication, "claim", claim_then_crash)
+    with pytest.raises(SystemExit, match="hard crash"):
+        publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    assert image_revision.read_view(store, SLUG).state == image_revision.PUBLISHING
+    with pytest.raises(image_revision.ImageRevisionError, match="currently publishing"):
         image_revision.request_revision(
-            target,
+            store,
             recipe_slug=SLUG,
             recipe_title="Classic Blueberry Muffins",
-            episode_id="seed-classic-blueberry-muffins",
+            episode_id="replacement-after-crash",
             current_hero_url=OLD,
-            comments="A newer reshoot won the race.",
+            comments="Do not replace the resumable operation.",
             requested_by="erik@example.com",
         )
-        return held
-
-    monkeypatch.setattr(catalog_publication, "claim", claim_then_replace)
-    with pytest.raises(RuntimeError, match="not approved"):
-        publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
-    assert image_revision.read_view(store, SLUG).request["job_id"] != approved.request["job_id"]
-    assert store.read_catalog_publication_control()["state"] == "completed"
 
     monkeypatch.setattr(catalog_publication, "claim", original_claim)
-    sunday_claim = catalog_publication.claim(store, "sunday:after-concurrent-reshoot")
+    assert publish_image_revision.publish(SLUG, actor="saga-mini", store=store).state == (
+        image_revision.PUBLISHED
+    )
+    sunday_claim = catalog_publication.claim(store, "sunday:after-resumed-publish")
     catalog_publication.complete(store, sunday_claim)
 
 
-def test_concurrent_reshoot_releases_old_rollback_claim(monkeypatch):
+def test_hard_crash_after_rollback_claim_keeps_checkpoint_resumable(monkeypatch):
     store = PublicationStore()
     approve(store)
     publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
-    old_job = image_revision.read_view(store, SLUG).request["job_id"]
     original_claim = catalog_publication.claim
 
-    def claim_then_replace(target, operation_id):
-        held = original_claim(target, operation_id)
+    def claim_then_crash(target, operation_id):
+        original_claim(target, operation_id)
+        raise SystemExit("simulated hard crash after rollback claim")
+
+    monkeypatch.setattr(catalog_publication, "claim", claim_then_crash)
+    with pytest.raises(SystemExit, match="hard crash"):
+        publish_image_revision.rollback(SLUG, actor="saga-mini", store=store)
+    assert image_revision.read_view(store, SLUG).state == image_revision.ROLLING_BACK
+    with pytest.raises(image_revision.ImageRevisionError, match="currently rolling_back"):
         image_revision.request_revision(
-            target,
+            store,
             recipe_slug=SLUG,
             recipe_title="Classic Blueberry Muffins",
-            episode_id="seed-classic-blueberry-muffins",
-            current_hero_url=current_row(target)["image"],
-            comments="A newer reshoot won the rollback race.",
+            episode_id="replacement-after-rollback-crash",
+            current_hero_url=current_row(store)["image"],
+            comments="Do not replace the resumable rollback.",
             requested_by="erik@example.com",
         )
-        return held
-
-    monkeypatch.setattr(catalog_publication, "claim", claim_then_replace)
-    with pytest.raises(RuntimeError, match="not published"):
-        publish_image_revision.rollback(SLUG, actor="saga-mini", store=store)
-    assert image_revision.read_view(store, SLUG).request["job_id"] != old_job
-    assert store.read_catalog_publication_control()["state"] == "completed"
 
     monkeypatch.setattr(catalog_publication, "claim", original_claim)
-    sunday_claim = catalog_publication.claim(store, "sunday:after-concurrent-rollback")
+    assert publish_image_revision.rollback(SLUG, actor="saga-mini", store=store).state == (
+        image_revision.ROLLED_BACK
+    )
+    sunday_claim = catalog_publication.claim(store, "sunday:after-resumed-rollback")
     catalog_publication.complete(store, sunday_claim)
 
 

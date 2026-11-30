@@ -662,6 +662,41 @@ def create_routes(app: FastAPI):
             "version": view.version,
             "message": "Rollback queued. The Mini will restore the prior live hero.",
         }
+
+    @app.post("/admin/recipes/{recipe_slug}/images/finalize")
+    async def finalize_recipe_image_revision(
+        recipe_slug: str,
+        request: Request,
+        user: dict = Depends(require_auth),
+    ):
+        """Explicitly keep the current hero and retire its rollback action."""
+        from backend.utils import image_revision
+
+        _require_same_origin(request)
+        recipe = _published_recipe(recipe_slug)
+        try:
+            view = image_revision.finalize_publication(
+                _cloud_storage(),
+                recipe_slug,
+                actor=str(_decision_actor(user).get("decided_by_id") or "site-editor"),
+                current_hero_url=str(recipe.get("image") or ""),
+            )
+        except image_revision.ImageRevisionError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        except image_revision.ImageRevisionConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        except Exception as exc:
+            logger.error(
+                f"Image revision finalization failed for {recipe_slug}: "
+                f"{type(exc).__name__}: {exc}"
+            )
+            raise HTTPException(status_code=503, detail="Could not retire the rollback action")
+        return {
+            "success": True,
+            "state": view.state,
+            "version": view.version,
+            "message": "Current hero kept. A new reshoot may now be queued.",
+        }
     
     @app.get("/admin/recipes/{recipe_id}")
     async def get_recipe_detail(

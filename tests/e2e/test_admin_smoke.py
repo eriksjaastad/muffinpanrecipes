@@ -129,6 +129,19 @@ class TestHappyPath:
             "src", "/assets/images/e2e-published-fixture.svg"
         )
 
+    def test_historical_image_rollback_is_explicitly_retired_before_another_shoot(
+        self, page: Page, live_server_url: str
+    ) -> None:
+        page.goto(f"{live_server_url}/admin/recipes/e2e-finalize-cups/images", wait_until="networkidle")
+        expect(page.locator("#request-revision")).to_have_count(0)
+        expect(page.locator("#finalize-revision")).to_be_visible()
+        page.locator("#finalize-revision").click()
+        expect(page.get_by_text("finalized", exact=True)).to_be_visible()
+        expect(page.locator("#request-revision")).to_be_visible()
+        expect(page.locator('img[alt="Current hero for E2E Finalize Cups"]')).to_have_attribute(
+            "src", "/assets/images/e2e-published-fixture.svg"
+        )
+
     def test_health_returns_json(self, page: Page, live_server_url: str) -> None:
         url = f"{live_server_url}/health"
         page.goto(url, wait_until="networkidle")

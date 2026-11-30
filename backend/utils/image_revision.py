@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import base64
 import hashlib
+import os
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -19,7 +20,6 @@ from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from backend.auth.session import _get_jwt_secret
 from backend.storage import PHOTO_CONTROL_MAX_VERSION, PhotoControlConflict, PhotoControlUnavailable
 
 SCHEMA = 1
@@ -32,17 +32,18 @@ PUBLISHING = "publishing"
 PUBLISHED = "published"
 ROLLING_BACK = "rolling_back"
 ROLLED_BACK = "rolled_back"
+FINALIZED = "finalized"
 FAILED = "failed"
 STATES = {
     REQUESTED, GENERATING, READY, APPROVED, REJECTED, PUBLISHING,
-    PUBLISHED, ROLLING_BACK, ROLLED_BACK, FAILED,
+    PUBLISHED, ROLLING_BACK, ROLLED_BACK, FINALIZED, FAILED,
 }
 BUSY = {GENERATING, PUBLISHING, ROLLING_BACK}
 MAX_COMMENTS = 2_000
 MAX_SEALED_TEXT = 4_096
 MAX_CANDIDATES = 4
 MAX_BLOCKERS = 16
-_SEALED_PREFIX = "sealed:v1:"
+_SEALED_PREFIX = "sealed:v2:"
 _KEEP = object()
 
 
@@ -87,18 +88,39 @@ def _url(value: object) -> bool:
     return parsed.scheme == "" and not parsed.netloc and value.startswith("/") and not value.startswith("//")
 
 
-def _fernet() -> Fernet:
-    material = hashlib.sha256(
-        b"muffin-historical-image-comments-v1\0" + _get_jwt_secret().encode("utf-8")
-    ).digest()
-    return Fernet(base64.urlsafe_b64encode(material))
+def _encryption_keys() -> list[tuple[str, Fernet]]:
+    """Return newest-first dedicated keys without coupling data to JWT rotation."""
+    configured = [
+        value.strip()
+        for value in os.environ.get("IMAGE_REVISION_ENCRYPTION_KEYS", "").split(",")
+        if value.strip()
+    ]
+    if not configured:
+        from backend.config import config
+
+        if not config.is_local_dev:
+            raise RuntimeError("IMAGE_REVISION_ENCRYPTION_KEYS is required in production")
+        material = hashlib.sha256(b"muffin-image-revision-local-dev-key-v2").digest()
+        configured = [base64.urlsafe_b64encode(material).decode("ascii")]
+    keys = []
+    for encoded in configured:
+        try:
+            fernet = Fernet(encoded.encode("ascii"))
+        except (ValueError, TypeError) as exc:
+            raise RuntimeError("IMAGE_REVISION_ENCRYPTION_KEYS contains an invalid key") from exc
+        key_id = hashlib.sha256(encoded.encode("ascii")).hexdigest()[:12]
+        keys.append((key_id, fernet))
+    if len({key_id for key_id, _ in keys}) != len(keys):
+        raise RuntimeError("IMAGE_REVISION_ENCRYPTION_KEYS contains duplicate keys")
+    return keys
 
 
 def seal_private_text(value: str) -> str:
     """Encrypt editor text before it enters a publicly fetchable Blob control."""
     if not isinstance(value, str) or len(value) > MAX_COMMENTS or "\x00" in value:
         raise ImageRevisionError(f"comments must be at most {MAX_COMMENTS} characters")
-    token = _SEALED_PREFIX + _fernet().encrypt(value.encode("utf-8")).decode("ascii")
+    key_id, fernet = _encryption_keys()[0]
+    token = f"{_SEALED_PREFIX}{key_id}:" + fernet.encrypt(value.encode("utf-8")).decode("ascii")
     if len(token) > MAX_SEALED_TEXT:
         raise ImageRevisionError("encrypted comments exceed the control limit")
     return token
@@ -109,7 +131,11 @@ def open_private_text(value: object) -> str:
     if not isinstance(value, str) or not value.startswith(_SEALED_PREFIX):
         raise ImageRevisionError("encrypted comments are missing or malformed")
     try:
-        return _fernet().decrypt(value.removeprefix(_SEALED_PREFIX).encode("ascii")).decode("utf-8")
+        key_id, token = value.removeprefix(_SEALED_PREFIX).split(":", 1)
+        fernet = next((item for item_id, item in _encryption_keys() if item_id == key_id), None)
+        if fernet is None:
+            raise InvalidToken
+        return fernet.decrypt(token.encode("ascii")).decode("utf-8")
     except (InvalidToken, UnicodeError, ValueError) as exc:
         raise ImageRevisionError("encrypted comments could not be opened") from exc
 
@@ -184,11 +210,13 @@ def _view(slug: str, body: dict[str, Any] | None) -> RevisionView:
     state = body["state"]
     if state in {
         READY, APPROVED, REJECTED, PUBLISHING, PUBLISHED, ROLLING_BACK, ROLLED_BACK,
+        FINALIZED,
     } and not candidates:
         raise PhotoControlUnavailable(f"image revision state {state!r} has no candidates")
     decision = body.get("decision")
     if state in {
         APPROVED, REJECTED, PUBLISHING, PUBLISHED, ROLLING_BACK, ROLLED_BACK,
+        FINALIZED,
     } and not isinstance(decision, dict):
         raise PhotoControlUnavailable(f"image revision state {state!r} has no decision")
     if isinstance(decision, dict) and not (
@@ -272,6 +300,10 @@ def request_revision(store, *, recipe_slug: str, recipe_title: str, episode_id: 
     view = read_view(store, recipe_slug)
     if view.state in BUSY:
         raise ImageRevisionError(f"image revision is currently {view.state}")
+    if view.state == PUBLISHED:
+        raise ImageRevisionError(
+            "restore the previous hero or explicitly keep the current hero before another reshoot"
+        )
     if not isinstance(comments, str) or len(comments) > MAX_COMMENTS:
         raise ImageRevisionError(f"comments must be at most {MAX_COMMENTS} characters")
     request = {
@@ -499,6 +531,32 @@ def begin_rollback(store, recipe_slug: str, *, actor: str, current_hero_url: str
         event="rollback_checkpointed",
         decision=view.decision,
         publication=rollback,
+    )
+
+
+def finalize_publication(
+    store, recipe_slug: str, *, actor: str, current_hero_url: str,
+) -> RevisionView:
+    """Explicitly retire the last rollback checkpoint while keeping its hero live."""
+    view = read_view(store, recipe_slug)
+    if view.state != PUBLISHED:
+        raise ImageRevisionError("only a published image revision can be finalized")
+    if not _text(actor, limit=320):
+        raise ImageRevisionError("finalization actor is required")
+    if current_hero_url != (view.publication or {}).get("target_catalog_url"):
+        raise ImageRevisionConflict("the live hero changed after this revision was published")
+    publication = {
+        **(view.publication or {}),
+        "finalized_by": actor.strip(),
+        "finalized_at": _now(),
+    }
+    return _append(
+        store,
+        view,
+        state=FINALIZED,
+        event="publication_finalized",
+        decision=view.decision,
+        publication=publication,
     )
 
 
