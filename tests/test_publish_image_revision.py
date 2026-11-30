@@ -227,6 +227,19 @@ def test_publication_refuses_when_approved_png_is_missing():
     assert image_revision.read_view(store, SLUG).state == image_revision.APPROVED
     assert current_row(store)["image"] == OLD
 
+    replacement = image_revision.request_revision(
+        store,
+        recipe_slug=SLUG,
+        recipe_title="Classic Blueberry Muffins",
+        episode_id="replacement-after-publish-precheck",
+        current_hero_url=OLD,
+        comments="Replace the missing candidate.",
+        requested_by="erik@example.com",
+    )
+    assert replacement.request["job_id"] != ""
+    sunday_claim = catalog_publication.claim(store, "sunday:after-publish-precheck")
+    catalog_publication.complete(store, sunday_claim)
+
 
 def test_resumed_publication_rechecks_that_approved_png_still_exists():
     store = FailOnceStore()
@@ -238,6 +251,37 @@ def test_resumed_publication_rechecks_that_approved_png_still_exists():
     with pytest.raises(RuntimeError, match="no longer available"):
         publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
     assert image_revision.read_view(store, SLUG).state == image_revision.PUBLISHING
+
+
+def test_rollback_precheck_failure_releases_claim_for_replacement_and_sunday(monkeypatch):
+    store = PublicationStore()
+    approve(store)
+    publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    original_loader = store.load_page_verified
+
+    def fail_catalog_read(path):
+        if path == "pages/recipes.json":
+            raise OSError("rollback precheck failed")
+        return original_loader(path)
+
+    monkeypatch.setattr(store, "load_page_verified", fail_catalog_read)
+    with pytest.raises(OSError, match="rollback precheck failed"):
+        publish_image_revision.rollback(SLUG, actor="saga-mini", store=store)
+    assert image_revision.read_view(store, SLUG).state == image_revision.PUBLISHED
+
+    monkeypatch.setattr(store, "load_page_verified", original_loader)
+    replacement = image_revision.request_revision(
+        store,
+        recipe_slug=SLUG,
+        recipe_title="Classic Blueberry Muffins",
+        episode_id="replacement-after-rollback-precheck",
+        current_hero_url=current_row(store)["image"],
+        comments="Try a new replacement after rollback precheck failure.",
+        requested_by="erik@example.com",
+    )
+    assert replacement.state == image_revision.REQUESTED
+    sunday_claim = catalog_publication.claim(store, "sunday:after-rollback-precheck")
+    catalog_publication.complete(store, sunday_claim)
 
 
 def test_historical_and_sunday_publishers_share_one_cross_runtime_claim(monkeypatch):

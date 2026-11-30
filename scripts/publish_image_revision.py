@@ -268,12 +268,15 @@ def publish(recipe_slug: str, *, actor: str, store=storage) -> image_revision.Re
                 recipe_slug, actor=actor, publication_claim=operation, store=store,
             )
         except Exception:
-            # request_revision may replace APPROVED while this worker is
-            # acquiring the cross-runtime claim. No public write can precede
-            # _publish_locked's second revision read, so release only when the
-            # old job is provably no longer addressable.
+            # APPROVED proves begin_publication never checkpointed, so no
+            # public write can have started. A replacement request proves the
+            # old operation is no longer addressable. In either case the
+            # shared catalog claim must not outlive this failed attempt.
             latest = image_revision.read_view(store, recipe_slug)
-            if latest.request and latest.request["job_id"] != job_id:
+            if latest.request and (
+                latest.request["job_id"] != job_id
+                or latest.state == image_revision.APPROVED
+            ):
                 catalog_publication.complete(store, operation)
             raise
 
@@ -354,7 +357,13 @@ def rollback(recipe_slug: str, *, actor: str, store=storage) -> image_revision.R
             )
         except Exception:
             latest = image_revision.read_view(store, recipe_slug)
-            if latest.request and latest.request["job_id"] != job_id:
+            # PUBLISHED proves begin_rollback never checkpointed, so no
+            # rollback write can have started. Keep the claim only for the
+            # resumable ROLLING_BACK state.
+            if latest.request and (
+                latest.request["job_id"] != job_id
+                or latest.state == image_revision.PUBLISHED
+            ):
                 catalog_publication.complete(store, operation)
             raise
 
