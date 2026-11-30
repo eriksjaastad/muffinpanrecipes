@@ -69,6 +69,9 @@ class PublicationStore(Store):
     def load_page(self, path):
         return self.pages.get(path)
 
+    def load_page_verified(self, path):
+        return self.pages.get(path)
+
     def save_page(self, path, body):
         self.pages[path] = body
         return f"/{path}"
@@ -269,6 +272,66 @@ def test_historical_and_sunday_publishers_share_one_cross_runtime_claim(monkeypa
     rows = json.loads(store.pages["pages/recipes.json"])["recipes"]
     assert [row["slug"] for row in rows] == ["sunday-test-cups", SLUG]
     assert rows[1]["image"].endswith("/one.png")
+
+
+def test_sunday_bypasses_a_warm_stale_catalog_cache_after_historical_publish(monkeypatch):
+    store = PublicationStore()
+    stale_catalog = store.pages["pages/recipes.json"]
+    approve(store)
+    publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    # Model a warm Sunday runtime that retained the body from before the
+    # historical writer completed. load_page_verified must ignore this cache.
+    store.load_page = lambda path: stale_catalog if path == "pages/recipes.json" else store.pages.get(path)
+    monkeypatch.setattr(episode_renderer, "storage", store)
+    sunday = {
+        "episode_id": "2026-W99",
+        "recipe_id": "new-week",
+        "image_urls": ["https://blob.example/images/new-week.png"],
+        "stages": {"monday": {"recipe_data": {
+            "title": "Sunday Test Cups",
+            "category": "savory",
+            "description": "A distinct Sunday recipe.",
+            "prep_time": 10,
+            "cook_time": 20,
+            "servings": 12,
+            "ingredients": [{"amount": "6", "item": "eggs"}],
+            "instructions": ["Bake the cups."],
+        }}},
+    }
+
+    episode_renderer.publish_recipe_to_catalog(sunday)
+    rows = json.loads(store.pages["pages/recipes.json"])["recipes"]
+    assert [row["slug"] for row in rows] == ["sunday-test-cups", SLUG]
+    assert rows[1]["image"].endswith("/one.png")
+
+
+def test_wrong_state_publish_does_not_create_a_claim_and_rollback_still_succeeds():
+    store = PublicationStore()
+    approve(store)
+    publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    versions_before = len(store.catalog_versions)
+
+    with pytest.raises(RuntimeError, match="not approved"):
+        publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+
+    assert len(store.catalog_versions) == versions_before
+    assert publish_image_revision.rollback(SLUG, actor="saga-mini", store=store).state == (
+        image_revision.ROLLED_BACK
+    )
+
+
+def test_wrong_state_rollback_does_not_create_a_claim_and_publish_still_succeeds():
+    store = PublicationStore()
+    approve(store)
+    versions_before = len(store.catalog_versions)
+
+    with pytest.raises(RuntimeError, match="not published"):
+        publish_image_revision.rollback(SLUG, actor="saga-mini", store=store)
+
+    assert len(store.catalog_versions) == versions_before
+    assert publish_image_revision.publish(SLUG, actor="saga-mini", store=store).state == (
+        image_revision.PUBLISHED
+    )
 
 
 def test_global_publication_lock_rejects_a_second_worker(tmp_path, monkeypatch):

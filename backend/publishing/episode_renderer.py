@@ -1343,7 +1343,10 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
     # load_page; only None means the blob is genuinely absent (#7833).
     from backend.utils.catalog import CatalogUnavailableError
 
-    catalog_json = storage.load_page("pages/recipes.json")
+    # The cross-runtime claim serialises writers, but a warm runtime can still
+    # retain a pre-claim body in its process cache. Always read the current
+    # metadata/ETag-verified catalog after claiming.
+    catalog_json = storage.load_page_verified("pages/recipes.json")
     if catalog_json is None:
         if not storage.prefix:
             # Production's first run was 2026-03-15 (#5055). An absent live

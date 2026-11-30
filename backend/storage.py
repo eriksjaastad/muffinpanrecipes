@@ -834,6 +834,10 @@ class _FilesystemBackend:
             return path.read_text(encoding="utf-8")
         return None
 
+    def load_page_verified(self, pathname: str) -> Optional[str]:
+        """Load the current local page body without an in-process cache."""
+        return self.load_page(pathname)
+
     def save_image(self, relative_path: str, image_bytes: bytes) -> str:
         """Save image bytes and return the local URL path.
 
@@ -1788,6 +1792,52 @@ class _CloudBackend:
             return content_resp.content.decode("utf-8")
         except UnicodeDecodeError as e:
             raise PageReadError(f"Blob content for {key!r} is not valid UTF-8: {e}") from e
+
+    def load_page_verified(self, pathname: str) -> Optional[str]:
+        """Return the authoritative current page body, bypassing process cache.
+
+        Whole-document publishers call this only after acquiring their shared
+        publication claim.  The metadata API supplies the current ETag; the
+        body is accepted only when the CDN response carries that same ETag.
+        This prevents a warm runtime from rewriting a newer catalog with a
+        snapshot retained in ``_page_cache``.
+        """
+        if not self._has_cloud():
+            return self._fs.load_page_verified(pathname)
+
+        import requests as _requests
+
+        key = f"{self.prefix}{pathname}"
+        try:
+            meta = self._blob_metadata(key)
+        except EpisodeReadStale as exc:
+            raise PageReadError(f"authoritative Blob metadata failed for {key!r}: {exc}") from exc
+        if meta is None:
+            return None
+        try:
+            content = _requests.get(meta["url"], timeout=15)
+        except _requests.RequestException as exc:
+            raise PageReadError(
+                f"authoritative Blob content fetch failed for {key!r}: "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
+        if not content.ok:
+            raise PageReadError(
+                f"authoritative Blob content for {key!r} returned HTTP {content.status_code}"
+            )
+        served = _normalise_etag(content.headers.get("etag"))
+        expected = _normalise_etag(meta.get("etag"))
+        if not served or served != expected:
+            raise PageReadError(
+                f"authoritative Blob content for {key!r} is stale "
+                f"(served ETag {served or 'missing'}, expected {expected})"
+            )
+        try:
+            return content.content.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise PageReadError(
+                f"authoritative Blob content for {key!r} is not valid UTF-8: {exc}"
+            ) from exc
 
     # --- Images ---
 

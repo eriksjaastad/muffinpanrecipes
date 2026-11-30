@@ -45,7 +45,7 @@ def _episode(
 def test_publish_recipe_to_catalog_skips_existing_slug():
     catalog = {"recipes": [{"slug": "herbed-sausage-sunrise-cups"}]}
 
-    with patch.object(episode_renderer.storage, "load_page", return_value=json.dumps(catalog)), \
+    with patch.object(episode_renderer.storage, "load_page_verified", return_value=json.dumps(catalog)), \
          patch.object(episode_renderer.storage, "save_page") as save_page:
         result = episode_renderer.publish_recipe_to_catalog(_episode())
 
@@ -65,7 +65,7 @@ def test_publish_recipe_to_catalog_skips_new_slug_with_existing_image():
         ]
     }
 
-    with patch.object(episode_renderer.storage, "load_page", return_value=json.dumps(catalog)), \
+    with patch.object(episode_renderer.storage, "load_page_verified", return_value=json.dumps(catalog)), \
          patch.object(episode_renderer.storage, "save_page") as save_page:
         result = episode_renderer.publish_recipe_to_catalog(
             _episode(title="Cheddar Turkey Breakfast Rounds")
@@ -88,7 +88,7 @@ def test_publish_recipe_to_catalog_skips_new_slug_with_existing_body():
         ]
     }
 
-    with patch.object(episode_renderer.storage, "load_page", return_value=json.dumps(catalog)), \
+    with patch.object(episode_renderer.storage, "load_page_verified", return_value=json.dumps(catalog)), \
          patch.object(episode_renderer.storage, "save_page") as save_page:
         result = episode_renderer.publish_recipe_to_catalog(
             _episode(title="Cheddar Turkey Breakfast Rounds", image_url="/blob-images/other.png")
@@ -107,7 +107,7 @@ def test_publish_recipe_to_catalog_prepends_distinct_recipe_with_identity_metada
         saved["content"] = content
         return "/pages/recipes.json"
 
-    with patch.object(episode_renderer.storage, "load_page", return_value=json.dumps(catalog)), \
+    with patch.object(episode_renderer.storage, "load_page_verified", return_value=json.dumps(catalog)), \
          patch.object(episode_renderer.storage, "save_page", side_effect=fake_save_page):
         result = episode_renderer.publish_recipe_to_catalog(_episode())
 
@@ -140,7 +140,7 @@ def test_catalog_row_image_follows_the_pinned_hero() -> None:
         "https://gtczmjysc51nh8fq.public.blob.vercel-storage.com/images/e9f30301/round_1/overhead_flatlay.png"
     )
 
-    with patch.object(episode_renderer.storage, "load_page", return_value=json.dumps({"recipes": []})), \
+    with patch.object(episode_renderer.storage, "load_page_verified", return_value=json.dumps({"recipes": []})), \
          patch.object(episode_renderer.storage, "save_page") as save_page:
         episode_renderer.publish_recipe_to_catalog(episode)
 
@@ -155,7 +155,7 @@ def test_catalog_row_falls_back_to_image_urls_without_a_pinned_hero() -> None:
     ]
     assert "hero_image_url" not in episode
 
-    with patch.object(episode_renderer.storage, "load_page", return_value=json.dumps({"recipes": []})), \
+    with patch.object(episode_renderer.storage, "load_page_verified", return_value=json.dumps({"recipes": []})), \
          patch.object(episode_renderer.storage, "save_page") as save_page:
         episode_renderer.publish_recipe_to_catalog(episode)
 

@@ -55,7 +55,8 @@ def _sha(text: str) -> str:
 
 
 def _catalog(store) -> tuple[dict[str, Any], str]:
-    raw = store.load_page("pages/recipes.json")
+    loader = getattr(store, "load_page_verified", store.load_page)
+    raw = loader("pages/recipes.json")
     if raw is None:
         raise RuntimeError("published catalog is absent")
     try:
@@ -256,6 +257,8 @@ def _publish_locked(
 def publish(recipe_slug: str, *, actor: str, store=storage) -> image_revision.RevisionView:
     with _publication_lock():
         view = image_revision.read_view(store, recipe_slug)
+        if view.state not in {image_revision.APPROVED, image_revision.PUBLISHING}:
+            raise RuntimeError("image revision is not approved or resumably publishing")
         operation = catalog_publication.claim(
             store, f"historical:{view.request['job_id']}:publish",
         )
@@ -328,6 +331,8 @@ def _rollback_locked(
 def rollback(recipe_slug: str, *, actor: str, store=storage) -> image_revision.RevisionView:
     with _publication_lock():
         view = image_revision.read_view(store, recipe_slug)
+        if view.state not in {image_revision.PUBLISHED, image_revision.ROLLING_BACK}:
+            raise RuntimeError("image revision is not published or resumably rolling back")
         operation = catalog_publication.claim(
             store, f"historical:{view.request['job_id']}:rollback",
         )

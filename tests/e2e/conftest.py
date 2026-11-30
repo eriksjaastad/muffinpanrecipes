@@ -57,6 +57,11 @@ def _seed_isolated_project(root: Path) -> None:
         '<rect width="16" height="16" fill="#d97706"/></svg>',
         encoding="utf-8",
     )
+    (images / "e2e-published-fixture.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
+        '<rect width="16" height="16" fill="#15803d"/></svg>',
+        encoding="utf-8",
+    )
     episode = {
         "episode_id": _EPISODE_ID,
         "concept": "Deterministic Browser Fixture",
@@ -80,14 +85,27 @@ def _seed_isolated_project(root: Path) -> None:
     )
     # The admin Recipes page reads the published catalog through storage (#8604).
     (root / "pages").mkdir()
-    (root / "pages" / "recipes.json").write_text(
-        json.dumps({"recipes": [{
-            "slug": "e2e-browser-cups",
-            "title": "E2E Browser Cups",
+    recipes_catalog = []
+    for slug, title in (
+        ("e2e-browser-cups", "E2E Browser Cups"),
+        ("e2e-approve-cups", "E2E Approve Cups"),
+        ("e2e-reject-cups", "E2E Reject Cups"),
+        ("e2e-rollback-cups", "E2E Rollback Cups"),
+    ):
+        image = (
+            "/assets/images/e2e-published-fixture.svg"
+            if slug == "e2e-rollback-cups"
+            else "/assets/images/e2e-browser-fixture.svg"
+        )
+        recipes_catalog.append({
+            "slug": slug,
+            "title": title,
             "category": "Sweet",
             "episode_id": _EPISODE_ID,
-            "image": "/assets/images/e2e-browser-fixture.svg",
-        }]}),
+            "image": image,
+        })
+    (root / "pages" / "recipes.json").write_text(
+        json.dumps({"recipes": recipes_catalog}),
         encoding="utf-8",
     )
 
