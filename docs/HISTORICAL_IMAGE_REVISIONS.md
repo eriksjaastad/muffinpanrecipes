@@ -44,6 +44,26 @@ repository scripts own durable queue transitions, uploads, publication, and
 rollback. A manifest contains local candidate file paths plus a bounded list
 of blocker codes; it never contains provider credentials or raw provider logs.
 
+## Batch, cost, and production verification
+
+- **Batch size:** one recipe job at a time. `next` returns one job and the
+  publication worker completes or visibly blocks it before taking another.
+  One job may contain at most four candidates. There is no bulk/backfill mode.
+- **Cost ceiling:** the default worker uses the configured Codex OAuth image
+  route and has a paid-API ceiling of **$0**. A paid provider, credit purchase,
+  or per-run spend requires a separately recorded Erik approval before the
+  call. The previous $2 benchmark authorization does not carry forward.
+- **Production proof:** after `published`, fetch the cache-busted public recipe
+  page, `/recipes.json`, homepage, and library. Require HTTP 200 and require all
+  four to reference the selected candidate identity. For an episode recipe,
+  also reload the authoritative episode and require its pinned hero to match.
+  Record the job ID, control version, public URLs, hashes/statuses, and time on
+  the card.
+- **Failure response:** any missing/mismatched public surface is an incident.
+  Stop the queue, leave the checkpoint visible, retry only the same idempotent
+  job once propagation is understood, or use the admin rollback to restore the
+  frozen preimage. Do not start another recipe while verification is owed.
+
 ## Fail-closed rules
 
 - A request is bound to the hero that was live when Erik asked for the reshoot.

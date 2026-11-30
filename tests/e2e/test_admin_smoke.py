@@ -75,6 +75,27 @@ class TestHappyPath:
         _is_html_page(page, url)
         assert _has_nav(page), "Recipes page should have a nav header"
 
+    def test_historical_image_request_is_saved_without_replacing_live_hero(
+        self, page: Page, live_server_url: str
+    ) -> None:
+        url = f"{live_server_url}/admin/recipes/e2e-browser-cups/images"
+        response = page.goto(url, wait_until="networkidle")
+        assert response is not None and response.status == 200
+        expect(page.get_by_text("Current live hero")).to_be_visible()
+        expect(page.locator('img[alt="Current hero for E2E Browser Cups"]')).to_have_attribute(
+            "src", "/assets/images/e2e-browser-fixture.svg"
+        )
+
+        page.locator("#revision-comments").fill(
+            "Use a deep pan; every baked portion must sit inside its well."
+        )
+        page.locator("#request-revision").click()
+        expect(page.get_by_text("requested", exact=True)).to_be_visible()
+        expect(page.get_by_text("Use a deep pan; every baked portion must sit inside its well.")).to_be_visible()
+        expect(page.locator('img[alt="Current hero for E2E Browser Cups"]')).to_have_attribute(
+            "src", "/assets/images/e2e-browser-fixture.svg"
+        )
+
     def test_health_returns_json(self, page: Page, live_server_url: str) -> None:
         url = f"{live_server_url}/health"
         page.goto(url, wait_until="networkidle")

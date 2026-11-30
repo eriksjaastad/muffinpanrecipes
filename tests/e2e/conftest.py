@@ -81,7 +81,13 @@ def _seed_isolated_project(root: Path) -> None:
     # The admin Recipes page reads the published catalog through storage (#8604).
     (root / "pages").mkdir()
     (root / "pages" / "recipes.json").write_text(
-        json.dumps({"recipes": [{"slug": "e2e-browser-cups", "title": "E2E Browser Cups", "category": "Sweet"}]}),
+        json.dumps({"recipes": [{
+            "slug": "e2e-browser-cups",
+            "title": "E2E Browser Cups",
+            "category": "Sweet",
+            "episode_id": _EPISODE_ID,
+            "image": "/assets/images/e2e-browser-fixture.svg",
+        }]}),
         encoding="utf-8",
     )
 
