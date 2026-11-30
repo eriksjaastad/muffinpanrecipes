@@ -106,6 +106,30 @@ def test_visible_fraction_is_the_value_used_for_batch_math(
     expect(page.locator("#portion-result")).to_have_text("⅓ cup")
 
 
+@pytest.mark.parametrize(
+    ("entered_portion", "expected_portions", "expected_remainder"),
+    [
+        ("0.3333", "100", "0 cups"),
+        ("0.3334", "99", "0.3234 cup"),
+    ],
+)
+def test_nearby_decimals_remain_visible_as_decimals_and_keep_their_own_math(
+    page: Page,
+    converter_url: str,
+    entered_portion: str,
+    expected_portions: str,
+    expected_remainder: str,
+) -> None:
+    _open(page, converter_url)
+    page.locator("#mixture-cups").fill("33.33")
+    page.locator("#portion-cups").fill(entered_portion)
+    _submit(page)
+
+    expect(page.locator("#complete-portions")).to_have_text(expected_portions)
+    expect(page.locator("#remainder")).to_have_text(expected_remainder)
+    expect(page.locator("#portion-result")).to_have_text(f"{entered_portion} cup")
+
+
 def test_recipe_pan_mode_labels_capacity_times_fill_as_an_estimate(
     page: Page, converter_url: str
 ) -> None:

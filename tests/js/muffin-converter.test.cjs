@@ -18,9 +18,12 @@ test('kitchen fractions parse and render without exposing calculator decimals', 
   assert.equal(formatCupAmount(1 / 3), '⅓ cup');
   assert.equal(formatCupAmount(0.5), '½ cup');
   assert.equal(formatCupAmount(1), '1 cup');
-  assert.equal(formatCupAmount(1.0001), '1 cup');
+  assert.equal(formatCupAmount(1.0001), '1.0001 cups');
   assert.equal(formatCupAmount(14.5), '14 ½ cups');
   assert.equal(formatCupAmount(0.1), '0.1 cup');
+  assert.equal(formatCupAmount(0.3333), '0.3333 cup');
+  assert.equal(formatCupAmount(0.3334), '0.3334 cup');
+  assert.equal(formatCupAmount(0.123456), 'about 0.1235 cup');
 });
 
 test('standard quick-bread defaults use the visible kitchen fraction', () => {

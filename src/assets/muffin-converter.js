@@ -65,15 +65,20 @@
     ];
     var fractionText = '';
     for (var index = 0; index < fractions.length; index += 1) {
-      if (Math.abs(remainder - fractions[index][0]) < 0.0006) {
+      if (Math.abs(remainder - fractions[index][0]) < 1e-12) {
         fractionText = fractions[index][1];
         break;
       }
     }
     var amount;
-    if (fractionText) amount = (whole ? whole + ' ' : '') + fractionText;
-    else amount = Number(cups.toFixed(3)).toString();
-    var displayedCups = Number(cups.toFixed(3));
+    var displayedCups;
+    if (fractionText) {
+      amount = (whole ? whole + ' ' : '') + fractionText;
+      displayedCups = cups;
+    } else {
+      displayedCups = Number(cups.toFixed(4));
+      amount = (Math.abs(displayedCups - cups) > 1e-12 ? 'about ' : '') + displayedCups.toString();
+    }
     return amount + (displayedCups > 0 && displayedCups <= 1 ? ' cup' : ' cups');
   }
 
