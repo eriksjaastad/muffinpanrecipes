@@ -9,9 +9,13 @@ from __future__ import annotations
 
 import argparse
 import copy
+import fcntl
 import hashlib
 import json
+import os
 import re
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 from backend.publishing.episode_renderer import (
@@ -23,6 +27,27 @@ from backend.publishing.episode_renderer import (
 from backend.publishing.static_renderer import render_home, render_recipes_index
 from backend.storage import storage
 from backend.utils import image_revision
+
+
+@contextmanager
+def _publication_lock():
+    """Enforce the documented one-recipe-at-a-time Mini publication limit."""
+    path = Path(
+        os.environ.get(
+            "MUFFIN_IMAGE_PUBLICATION_LOCK",
+            "~/.local/state/muffinpanrecipes/image-revision-publication.lock",
+        )
+    ).expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+") as lock:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("another historical image publication is active") from exc
+        try:
+            yield
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
 def _sha(text: str) -> str:
@@ -153,12 +178,14 @@ def _write_bundle(
     return proof
 
 
-def publish(recipe_slug: str, *, actor: str, store=storage) -> image_revision.RevisionView:
+def _publish_locked(recipe_slug: str, *, actor: str, store=storage) -> image_revision.RevisionView:
     catalog, _ = _catalog(store)
     row_index, current_row = _row(catalog, recipe_slug)
     view = image_revision.read_view(store, recipe_slug)
     if view.state == image_revision.APPROVED:
         selected = image_revision.selected_candidate(view)
+        if not store.image_exists(selected["path"]):
+            raise RuntimeError("approved candidate PNG is no longer available")
         # Candidate ingestion guarantees the canonical PNG. WebP siblings are
         # intentionally best-effort, so they must never become the live source
         # of truth unless their existence is separately proven.
@@ -217,7 +244,12 @@ def publish(recipe_slug: str, *, actor: str, store=storage) -> image_revision.Re
     )
 
 
-def rollback(recipe_slug: str, *, actor: str, store=storage) -> image_revision.RevisionView:
+def publish(recipe_slug: str, *, actor: str, store=storage) -> image_revision.RevisionView:
+    with _publication_lock():
+        return _publish_locked(recipe_slug, actor=actor, store=store)
+
+
+def _rollback_locked(recipe_slug: str, *, actor: str, store=storage) -> image_revision.RevisionView:
     catalog, _ = _catalog(store)
     row_index, current_row = _row(catalog, recipe_slug)
     view = image_revision.read_view(store, recipe_slug)
@@ -269,6 +301,11 @@ def rollback(recipe_slug: str, *, actor: str, store=storage) -> image_revision.R
     return image_revision.mark_rolled_back(
         store, recipe_slug, expected_job_id=view.request["job_id"], proof=proof,
     )
+
+
+def rollback(recipe_slug: str, *, actor: str, store=storage) -> image_revision.RevisionView:
+    with _publication_lock():
+        return _rollback_locked(recipe_slug, actor=actor, store=store)
 
 
 def next_action(store=storage) -> dict[str, str] | None:

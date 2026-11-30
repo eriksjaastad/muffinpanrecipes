@@ -54,6 +54,11 @@ def test_request_claim_generate_and_approve_one_passing_candidate():
     first = requested(store)
     assert first.state == image_revision.REQUESTED
     assert first.version == 1
+    assert first.request["comments"].startswith("sealed:v1:")
+    assert "pan rim" not in first.request["comments"]
+    assert image_revision.open_private_text(first.request["comments"]) == (
+        "Keep every muffin seated below the pan rim."
+    )
 
     claimed = image_revision.claim_generation(store, first.recipe_slug, worker_id="saga-mini")
     assert claimed.state == image_revision.GENERATING
@@ -68,6 +73,11 @@ def test_request_claim_generate_and_approve_one_passing_candidate():
     )
     assert approved.state == image_revision.APPROVED
     assert approved.decision["candidate_id"] == "two"
+    assert approved.decision["comments"].startswith("sealed:v1:")
+    assert "pan depth" not in approved.decision["comments"]
+    assert image_revision.open_private_text(approved.decision["comments"]) == (
+        "This one has the right pan depth."
+    )
     assert [body["state"] for body in store.versions[first.recipe_slug].values()] == [
         image_revision.REQUESTED,
         image_revision.GENERATING,

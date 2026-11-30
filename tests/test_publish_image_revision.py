@@ -63,6 +63,7 @@ class PublicationStore(Store):
                     "sunday": {"status": "complete"},
                 },
             }
+        self.available_images = {candidate()["path"]}
 
     def load_page(self, path):
         return self.pages.get(path)
@@ -79,6 +80,9 @@ class PublicationStore(Store):
 
     def save_episode(self, episode_id, body):
         self.episodes[episode_id] = copy.deepcopy(body)
+
+    def image_exists(self, path):
+        return path in self.available_images
 
 
 class FailOnceStore(PublicationStore):
@@ -201,6 +205,25 @@ def test_publication_refuses_catalog_drift_after_approval():
 
     with pytest.raises(image_revision.ImageRevisionConflict, match="changed"):
         publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+
+
+def test_publication_refuses_when_approved_png_is_missing():
+    store = PublicationStore()
+    approve(store)
+    store.available_images.clear()
+
+    with pytest.raises(RuntimeError, match="no longer available"):
+        publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    assert image_revision.read_view(store, SLUG).state == image_revision.APPROVED
+    assert current_row(store)["image"] == OLD
+
+
+def test_global_publication_lock_rejects_a_second_worker(tmp_path, monkeypatch):
+    monkeypatch.setenv("MUFFIN_IMAGE_PUBLICATION_LOCK", str(tmp_path / "publish.lock"))
+    with publish_image_revision._publication_lock():
+        with pytest.raises(RuntimeError, match="another historical image publication"):
+            with publish_image_revision._publication_lock():
+                pass
 
 
 def test_next_action_only_returns_human_approved_or_resumable_work():

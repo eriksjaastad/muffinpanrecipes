@@ -46,7 +46,7 @@ def next_job(catalog: list[dict[str, Any]], store=storage) -> dict[str, Any] | N
             "recipe_title": recipe.get("title", ""),
             "episode_id": recipe.get("episode_id", ""),
             "job_id": view.request["job_id"],
-            "comments": view.request["comments"],
+            "comments": image_revision.open_private_text(view.request["comments"]),
             "current_hero_url": view.request["current_hero_url"],
             "description": recipe.get("description", ""),
             "ingredients": recipe.get("ingredients", []),

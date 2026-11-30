@@ -171,10 +171,14 @@ def test_published_recipe_image_page_queues_versioned_request_without_changing_c
         assert response.json()["state"] == "requested"
         assert json.loads(store._catalog)["recipes"][0]["image"] == "/blob-images/old/hero.webp"
         saved = store.read_image_revision_control("classic-blueberry-muffins")
-        assert saved["request"]["comments"] == "Keep every muffin seated inside a deep well."
+        assert image_revision.open_private_text(saved["request"]["comments"]) == (
+            "Keep every muffin seated inside a deep well."
+        )
         assert saved["request"]["current_hero_url"] == "/blob-images/old/hero.webp"
         assert saved["request"]["requested_by"].startswith("editor-")
         assert "erik@example.com" not in json.dumps(saved)
+        assert "Keep every muffin seated inside a deep well." not in json.dumps(saved)
+        assert saved["request"]["comments"].startswith("sealed:v1:")
     finally:
         client._storage_patcher.stop()  # type: ignore[attr-defined]
 

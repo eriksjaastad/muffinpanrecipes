@@ -7,6 +7,9 @@ exposed to the MacBook or Internet.
 ## State and authority
 
 1. Erik opens a published recipe and records free-text reshoot direction.
+   The admin encrypts that direction before it enters the publicly fetchable
+   immutable control log; only the authenticated admin and configured Mini
+   worker decrypt it.
 2. The Mini claims the exact job ID and generates candidates through OpenClaw's
    configured Codex OAuth image tool.
 3. Each candidate is ingested under an immutable, job-scoped Blob path. Visual
@@ -46,7 +49,9 @@ of blocker codes; it never contains provider credentials or raw provider logs.
 
 ## Batch, cost, and production verification
 
-- **Batch size:** one recipe job at a time. `next` returns one job and the
+- **Batch size:** one recipe job at a time. The publication command takes a
+  non-blocking Mini-wide file lock, so a concurrent publisher fails before any
+  write. `next` returns one job and the
   publication worker completes or visibly blocks it before taking another.
   One job may contain at most four candidates. There is no bulk/backfill mode.
 - **Cost ceiling:** the default worker uses the configured Codex OAuth image

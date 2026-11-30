@@ -476,6 +476,7 @@ def create_routes(app: FastAPI):
 
     def _revision_payload(view) -> dict:
         from backend.publishing.episode_renderer import _to_local_image_url
+        from backend.utils import image_revision
 
         candidates = []
         for candidate in view.candidates:
@@ -484,12 +485,20 @@ def create_routes(app: FastAPI):
                 "display_url": _to_local_image_url(candidate["url"]),
                 "eligible": not candidate["blockers"],
             })
+        request_payload = (
+            {**view.request, "comments": image_revision.open_private_text(view.request["comments"])}
+            if view.request else None
+        )
+        decision_payload = (
+            {**view.decision, "comments": image_revision.open_private_text(view.decision["comments"])}
+            if view.decision else None
+        )
         return {
             "state": view.state,
             "version": view.version,
-            "request": view.request,
+            "request": request_payload,
             "candidates": candidates,
-            "decision": view.decision,
+            "decision": decision_payload,
             "publication": view.publication,
         }
 

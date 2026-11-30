@@ -9,6 +9,7 @@ Generation, human approval and publication remain distinct states.
 from __future__ import annotations
 
 import copy
+import base64
 import hashlib
 import secrets
 from dataclasses import dataclass
@@ -16,6 +17,9 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
+from cryptography.fernet import Fernet, InvalidToken
+
+from backend.auth.session import _get_jwt_secret
 from backend.storage import PHOTO_CONTROL_MAX_VERSION, PhotoControlConflict, PhotoControlUnavailable
 
 SCHEMA = 1
@@ -35,7 +39,9 @@ STATES = {
 }
 BUSY = {GENERATING, PUBLISHING, ROLLING_BACK}
 MAX_COMMENTS = 2_000
+MAX_SEALED_TEXT = 4_096
 MAX_CANDIDATES = 4
+_SEALED_PREFIX = "sealed:v1:"
 
 
 class ImageRevisionError(ValueError):
@@ -78,6 +84,41 @@ def _url(value: object) -> bool:
     return parsed.scheme == "" and not parsed.netloc and value.startswith("/") and not value.startswith("//")
 
 
+def _fernet() -> Fernet:
+    material = hashlib.sha256(
+        b"muffin-historical-image-comments-v1\0" + _get_jwt_secret().encode("utf-8")
+    ).digest()
+    return Fernet(base64.urlsafe_b64encode(material))
+
+
+def seal_private_text(value: str) -> str:
+    """Encrypt editor text before it enters a publicly fetchable Blob control."""
+    if not isinstance(value, str) or len(value) > MAX_COMMENTS or "\x00" in value:
+        raise ImageRevisionError(f"comments must be at most {MAX_COMMENTS} characters")
+    token = _SEALED_PREFIX + _fernet().encrypt(value.encode("utf-8")).decode("ascii")
+    if len(token) > MAX_SEALED_TEXT:
+        raise ImageRevisionError("encrypted comments exceed the control limit")
+    return token
+
+
+def open_private_text(value: object) -> str:
+    """Decrypt editor text for authenticated UI and Mini-worker use only."""
+    if not isinstance(value, str) or not value.startswith(_SEALED_PREFIX):
+        raise ImageRevisionError("encrypted comments are missing or malformed")
+    try:
+        return _fernet().decrypt(value.removeprefix(_SEALED_PREFIX).encode("ascii")).decode("utf-8")
+    except (InvalidToken, UnicodeError, ValueError) as exc:
+        raise ImageRevisionError("encrypted comments could not be opened") from exc
+
+
+def _sealed_text(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and value.startswith(_SEALED_PREFIX)
+        and len(value) <= MAX_SEALED_TEXT
+    )
+
+
 def _request_valid(value: object, slug: str) -> bool:
     return bool(
         isinstance(value, dict)
@@ -88,8 +129,7 @@ def _request_valid(value: object, slug: str) -> bool:
         and _text(value.get("job_id"), limit=64)
         and _text(value.get("requested_at"), limit=64)
         and _text(value.get("requested_by"), limit=320)
-        and isinstance(value.get("comments"), str)
-        and len(value["comments"]) <= MAX_COMMENTS
+        and _sealed_text(value.get("comments"))
     )
 
 
@@ -147,6 +187,13 @@ def _view(slug: str, body: dict[str, Any] | None) -> RevisionView:
         APPROVED, REJECTED, PUBLISHING, PUBLISHED, ROLLING_BACK, ROLLED_BACK,
     } and not isinstance(decision, dict):
         raise PhotoControlUnavailable(f"image revision state {state!r} has no decision")
+    if isinstance(decision, dict) and not (
+        decision.get("action") in {"select", "reject"}
+        and _text(decision.get("decided_by"), limit=320)
+        and _text(decision.get("decided_at"), limit=64)
+        and _sealed_text(decision.get("comments"))
+    ):
+        raise PhotoControlUnavailable(f"image revision decision for {slug!r} is malformed")
     if isinstance(decision, dict) and decision.get("action") == "select":
         selected = next((item for item in candidates if item["candidate_id"] == decision.get("candidate_id")), None)
         if selected is None or selected["blockers"]:
@@ -210,7 +257,7 @@ def request_revision(store, *, recipe_slug: str, recipe_title: str, episode_id: 
         "recipe_title": recipe_title.strip(),
         "episode_id": episode_id.strip(),
         "current_hero_url": current_hero_url.strip(),
-        "comments": comments.strip(),
+        "comments": seal_private_text(comments.strip()),
         "requested_by": requested_by.strip(),
         "requested_at": _now(),
         "job_id": secrets.token_hex(12),
@@ -280,7 +327,7 @@ def decide(store, recipe_slug: str, *, action: str, actor: str,
     decision = {
         "action": action,
         "candidate_id": candidate_id,
-        "comments": comments.strip(),
+        "comments": seal_private_text(comments.strip()),
         "decided_by": actor.strip(),
         "decided_at": _now(),
     }
