@@ -90,7 +90,19 @@ def test_default_measured_plan_reports_complete_portions_trays_and_remainder(
     expect(page.locator("#partial-tray")).to_have_text("None")
     expect(page.locator("#remainder")).to_have_text("0 cups")
     expect(page.locator("#portion-cups")).to_have_value("1/3")
-    expect(page.locator("#portion-cups")).to_have_attribute("data-calculation-value", "0.3333")
+    expect(page.locator("#portion-result")).to_have_text("⅓ cup")
+
+
+def test_visible_fraction_is_the_value_used_for_batch_math(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#mixture-cups").fill("33.33")
+    expect(page.locator("#portion-cups")).to_have_value("1/3")
+    _submit(page)
+
+    expect(page.locator("#complete-portions")).to_have_text("99")
+    expect(page.locator("#remainder")).to_have_text("0.33 cup")
     expect(page.locator("#portion-result")).to_have_text("⅓ cup")
 
 

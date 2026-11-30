@@ -102,7 +102,7 @@
     if (family === 'quickBread') {
       var quickBreadPortions = {
         mini: 0.078125,
-        standard: 0.3333,
+        standard: 1 / 3,
         jumbo: 0.5
       };
       if (quickBreadPortions[panPreset]) return quickBreadPortions[panPreset];
@@ -288,9 +288,7 @@
           var capacity = selectedCapacity('pan-preset', 'pan-capacity', PAN_CAPACITIES);
           if (isPositiveNumber(capacity)) {
             var defaultAmount = defaultPortionCups(family, panPreset, capacity);
-            var portionInput = document.getElementById('portion-cups');
-            portionInput.value = Math.abs(defaultAmount - 1 / 3) < 0.0006 ? '1/3' : Number(defaultAmount.toFixed(4));
-            portionInput.dataset.calculationValue = String(defaultAmount);
+            document.getElementById('portion-cups').value = Math.abs(defaultAmount - 1 / 3) < 0.0006 ? '1/3' : Number(defaultAmount.toFixed(4));
           }
         }
       }
@@ -304,10 +302,6 @@
       document.getElementById('pan-capacity').addEventListener('input', function () {
         if (value('pan-preset') === 'custom') syncForm(true);
       });
-      document.getElementById('portion-cups').addEventListener('input', function () {
-        delete this.dataset.calculationValue;
-      });
-
       form.addEventListener('submit', function (event) {
         event.preventDefault();
         var sourceMode = value('source-mode');
@@ -324,9 +318,7 @@
           sourceFillDenominator: sourceFillParts[1],
           panPreset: panPreset,
           panCapacityCups: selectedCapacity('pan-preset', 'pan-capacity', PAN_CAPACITIES),
-          portionCups: document.getElementById('portion-cups').dataset.calculationValue
-            ? Number(document.getElementById('portion-cups').dataset.calculationValue)
-            : parseCupAmount(value('portion-cups')),
+          portionCups: parseCupAmount(value('portion-cups')),
           cavityCount: cavityPreset === 'custom' ? numberValue('cavity-count') : Number(cavityPreset),
           meatType: value('meat-type'),
           ovenF: numberValue('oven-temperature')
