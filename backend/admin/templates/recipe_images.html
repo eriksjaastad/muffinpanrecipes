@@ -64,7 +64,7 @@
             {% if candidate.blockers %}
               <p class="text-sm text-red-700 mt-2">Blocked: {{ candidate.blockers | join(', ') }}</p>
             {% else %}
-              <p class="text-sm text-green-700 mt-2">Passed automated correctness checks. Human approval is still required.</p>
+              <p class="text-sm text-green-700 mt-2">No correctness blockers were recorded during inspection. Your approval is still required.</p>
               {% if revision.state == 'ready' %}
               <button data-candidate="{{ candidate.candidate_id }}"
                 class="approve-candidate mt-3 px-3 py-2 rounded bg-green-700 text-white text-sm hover:bg-green-600">

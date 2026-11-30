@@ -154,7 +154,7 @@ def test_interrupted_publication_is_checkpointed_and_resumable():
     with pytest.raises(OSError, match="simulated"):
         publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
     assert image_revision.read_view(store, SLUG).state == image_revision.PUBLISHING
-    assert current_row(store)["image"].endswith("/one.webp")
+    assert current_row(store)["image"] == OLD
 
     completed = publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
     assert completed.state == image_revision.PUBLISHED

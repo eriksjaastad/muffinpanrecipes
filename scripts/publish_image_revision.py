@@ -122,22 +122,32 @@ def _write_bundle(
 
     if episode is not None:
         store.save_episode(episode_id, episode)
-    store.save_page("pages/recipes.json", catalog_text)
+    # Write leaf/public presentation documents before the live catalog. The
+    # catalog is the discovery pointer used by the homepage client; making it
+    # last avoids advertising a new hero while its recipe page is still old.
     store.save_page(f"pages/recipes/{replacement_row['slug']}/index.html", recipe_html)
     store.save_page("pages/index.html", home_html)
     store.save_page("pages/recipes/index.html", library_html)
+    store.save_page("pages/recipes.json", catalog_text)
 
     # Read back through the storage abstraction. Same-request caches are the
     # authoritative just-written bodies while the public CDN propagates.
     written_catalog = store.load_page("pages/recipes.json")
     written_page = store.load_page(f"pages/recipes/{replacement_row['slug']}/index.html")
-    if written_catalog != catalog_text or written_page != recipe_html:
+    written_home = store.load_page("pages/index.html")
+    written_library = store.load_page("pages/recipes/index.html")
+    if (
+        written_catalog != catalog_text
+        or written_page != recipe_html
+        or written_home != home_html
+        or written_library != library_html
+    ):
         raise RuntimeError("image publication read-back did not match the intended write")
     proof = {
         "catalog_sha256": _sha(written_catalog),
         "recipe_page_sha256": _sha(written_page),
-        "home_sha256": _sha(home_html),
-        "library_sha256": _sha(library_html),
+        "home_sha256": _sha(written_home),
+        "library_sha256": _sha(written_library),
     }
     if episode is not None:
         proof["episode_sha256"] = _sha(json.dumps(episode, sort_keys=True))
