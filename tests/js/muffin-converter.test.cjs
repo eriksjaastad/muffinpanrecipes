@@ -3,10 +3,24 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   defaultPortionCups,
+  formatCupAmount,
+  parseCupAmount,
   planMuffinPortions,
   PAN_CAPACITIES,
   SOURCE_PAN_CAPACITIES,
 } = require('../../src/assets/muffin-converter.js');
+
+test('kitchen fractions parse and render without exposing calculator decimals', () => {
+  assert.equal(parseCupAmount('1/3'), 1 / 3);
+  assert.equal(parseCupAmount('1 1/2'), 1.5);
+  assert.equal(parseCupAmount('0.4'), 0.4);
+  assert.ok(Number.isNaN(parseCupAmount('one third')));
+  assert.equal(formatCupAmount(1 / 3), '⅓ cup');
+  assert.equal(formatCupAmount(0.5), '½ cup');
+  assert.equal(formatCupAmount(1), '1 cup');
+  assert.equal(formatCupAmount(14.5), '14 ½ cups');
+  assert.equal(formatCupAmount(0.1), '0.1 cup');
+});
 
 const DEFAULT_INPUT = {
   family: 'quickBread',
@@ -161,7 +175,7 @@ test('quick-bread schedules stop at standard wells and retain chemistry and done
     portionCups: 0.078125,
   });
   assert.equal(mini.guidance.firstCheck, null);
-  assert.match(mini.guidance.noTime, /standard wells only/);
+  assert.match(mini.guidance.noTime, /standard muffin cups only/);
 });
 
 test('generic mixture gets portion math without an invented cooking time', () => {
