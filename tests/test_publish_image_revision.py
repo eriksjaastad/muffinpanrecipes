@@ -334,6 +334,66 @@ def test_wrong_state_rollback_does_not_create_a_claim_and_publish_still_succeeds
     )
 
 
+def test_concurrent_reshoot_releases_old_publish_claim(monkeypatch):
+    store = PublicationStore()
+    approved = approve(store)
+    original_claim = catalog_publication.claim
+
+    def claim_then_replace(target, operation_id):
+        held = original_claim(target, operation_id)
+        image_revision.request_revision(
+            target,
+            recipe_slug=SLUG,
+            recipe_title="Classic Blueberry Muffins",
+            episode_id="seed-classic-blueberry-muffins",
+            current_hero_url=OLD,
+            comments="A newer reshoot won the race.",
+            requested_by="erik@example.com",
+        )
+        return held
+
+    monkeypatch.setattr(catalog_publication, "claim", claim_then_replace)
+    with pytest.raises(RuntimeError, match="not approved"):
+        publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    assert image_revision.read_view(store, SLUG).request["job_id"] != approved.request["job_id"]
+    assert store.read_catalog_publication_control()["state"] == "completed"
+
+    monkeypatch.setattr(catalog_publication, "claim", original_claim)
+    sunday_claim = catalog_publication.claim(store, "sunday:after-concurrent-reshoot")
+    catalog_publication.complete(store, sunday_claim)
+
+
+def test_concurrent_reshoot_releases_old_rollback_claim(monkeypatch):
+    store = PublicationStore()
+    approve(store)
+    publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    old_job = image_revision.read_view(store, SLUG).request["job_id"]
+    original_claim = catalog_publication.claim
+
+    def claim_then_replace(target, operation_id):
+        held = original_claim(target, operation_id)
+        image_revision.request_revision(
+            target,
+            recipe_slug=SLUG,
+            recipe_title="Classic Blueberry Muffins",
+            episode_id="seed-classic-blueberry-muffins",
+            current_hero_url=current_row(target)["image"],
+            comments="A newer reshoot won the rollback race.",
+            requested_by="erik@example.com",
+        )
+        return held
+
+    monkeypatch.setattr(catalog_publication, "claim", claim_then_replace)
+    with pytest.raises(RuntimeError, match="not published"):
+        publish_image_revision.rollback(SLUG, actor="saga-mini", store=store)
+    assert image_revision.read_view(store, SLUG).request["job_id"] != old_job
+    assert store.read_catalog_publication_control()["state"] == "completed"
+
+    monkeypatch.setattr(catalog_publication, "claim", original_claim)
+    sunday_claim = catalog_publication.claim(store, "sunday:after-concurrent-rollback")
+    catalog_publication.complete(store, sunday_claim)
+
+
 def test_global_publication_lock_rejects_a_second_worker(tmp_path, monkeypatch):
     monkeypatch.setenv("MUFFIN_IMAGE_PUBLICATION_LOCK", str(tmp_path / "publish.lock"))
     with publish_image_revision._publication_lock():

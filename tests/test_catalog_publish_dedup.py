@@ -5,7 +5,10 @@ from __future__ import annotations
 import json
 from unittest.mock import patch
 
+import pytest
+
 from backend.publishing import episode_renderer
+from backend.utils import catalog_publication
 
 
 def _episode(
@@ -117,6 +120,31 @@ def test_publish_recipe_to_catalog_prepends_distinct_recipe_with_identity_metada
     assert recipes[0]["slug"] == "herbed-sausage-sunrise-cups"
     assert recipes[0]["episode_id"] == "2026-W20"
     assert recipes[0]["recipe_id"] == "e9f30301"
+
+
+def test_successful_catalog_write_does_not_swallow_claim_completion_failure():
+    held = catalog_publication.Claim(version=1, operation_id="sunday:test")
+    with patch.object(
+        episode_renderer.storage,
+        "load_page_verified",
+        return_value=json.dumps({"recipes": []}),
+    ), patch.object(
+        episode_renderer.storage,
+        "save_page",
+        return_value="/pages/recipes.json",
+    ) as save_page, patch.object(
+        catalog_publication,
+        "claim",
+        return_value=held,
+    ), patch.object(
+        catalog_publication,
+        "complete",
+        side_effect=catalog_publication.CatalogPublicationConflict("completion failed"),
+    ):
+        with pytest.raises(catalog_publication.CatalogPublicationConflict, match="completion failed"):
+            episode_renderer.publish_recipe_to_catalog(_episode())
+
+    save_page.assert_called_once()
 
 
 

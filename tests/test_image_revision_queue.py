@@ -113,6 +113,33 @@ def test_malformed_later_candidate_performs_zero_uploads(tmp_path: Path):
     assert store.uploads == {}
 
 
+def test_duplicate_candidate_content_performs_zero_uploads(tmp_path: Path):
+    store = UploadStore()
+    view, _catalog = _job(store)
+    image_revision.claim_generation(
+        store, view.recipe_slug, worker_id="saga-mini", expected_job_id=view.request["job_id"],
+    )
+    first = tmp_path / "first.png"
+    second = tmp_path / "second.png"
+    Image.new("RGB", (1024, 1024), "blue").save(first)
+    second.write_bytes(first.read_bytes())
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "recipe_slug": view.recipe_slug,
+        "job_id": view.request["job_id"],
+        "candidates": [
+            {"file": str(first), "blockers": []},
+            {"file": str(second), "blockers": []},
+        ],
+    }))
+
+    with pytest.raises(RuntimeError, match="duplicate image content"):
+        image_revision_queue.ingest_candidates(
+            view.recipe_slug, view.request["job_id"], manifest, store,
+        )
+    assert store.uploads == {}
+
+
 def test_stale_ingest_performs_zero_uploads(tmp_path: Path):
     store = UploadStore()
     view, _catalog = _job(store)

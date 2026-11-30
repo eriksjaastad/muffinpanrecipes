@@ -259,12 +259,23 @@ def publish(recipe_slug: str, *, actor: str, store=storage) -> image_revision.Re
         view = image_revision.read_view(store, recipe_slug)
         if view.state not in {image_revision.APPROVED, image_revision.PUBLISHING}:
             raise RuntimeError("image revision is not approved or resumably publishing")
+        job_id = view.request["job_id"]
         operation = catalog_publication.claim(
-            store, f"historical:{view.request['job_id']}:publish",
+            store, f"historical:{job_id}:publish",
         )
-        return _publish_locked(
-            recipe_slug, actor=actor, publication_claim=operation, store=store,
-        )
+        try:
+            return _publish_locked(
+                recipe_slug, actor=actor, publication_claim=operation, store=store,
+            )
+        except Exception:
+            # request_revision may replace APPROVED while this worker is
+            # acquiring the cross-runtime claim. No public write can precede
+            # _publish_locked's second revision read, so release only when the
+            # old job is provably no longer addressable.
+            latest = image_revision.read_view(store, recipe_slug)
+            if latest.request and latest.request["job_id"] != job_id:
+                catalog_publication.complete(store, operation)
+            raise
 
 
 def _rollback_locked(
@@ -333,12 +344,19 @@ def rollback(recipe_slug: str, *, actor: str, store=storage) -> image_revision.R
         view = image_revision.read_view(store, recipe_slug)
         if view.state not in {image_revision.PUBLISHED, image_revision.ROLLING_BACK}:
             raise RuntimeError("image revision is not published or resumably rolling back")
+        job_id = view.request["job_id"]
         operation = catalog_publication.claim(
-            store, f"historical:{view.request['job_id']}:rollback",
+            store, f"historical:{job_id}:rollback",
         )
-        return _rollback_locked(
-            recipe_slug, actor=actor, publication_claim=operation, store=store,
-        )
+        try:
+            return _rollback_locked(
+                recipe_slug, actor=actor, publication_claim=operation, store=store,
+            )
+        except Exception:
+            latest = image_revision.read_view(store, recipe_slug)
+            if latest.request and latest.request["job_id"] != job_id:
+                catalog_publication.complete(store, operation)
+            raise
 
 
 def next_action(store=storage) -> dict[str, str] | None:

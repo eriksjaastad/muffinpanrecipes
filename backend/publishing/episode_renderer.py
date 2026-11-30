@@ -1389,17 +1389,20 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
     # Prepend new recipe (becomes featured)
     catalog["recipes"].insert(0, new_entry)
 
-    # Upload
+    # Upload. A write failure retains the historical fail-closed None contract,
+    # but claim completion is deliberately outside this catch: once the body
+    # was written, losing the completion receipt must propagate so the caller
+    # cannot accept catalog presence while the global claim remains stranded.
     try:
         content = json.dumps(catalog, indent=2)
         url = storage.save_page("pages/recipes.json", content)
-        catalog_publication.complete(storage, operation)
-        logger.info(f"Published recipe '{slug}' to catalog ({len(catalog['recipes'])} total)")
-        return url
     # governance: allow-silent SF002: sole caller _publish_sunday_sources raises "Recipe catalog write did not complete" on None unless the catalog already holds the episode
     except Exception as e:
         logger.error(f"Failed to publish recipe catalog: {e}")
         return None
+    catalog_publication.complete(storage, operation)
+    logger.info(f"Published recipe '{slug}' to catalog ({len(catalog['recipes'])} total)")
+    return url
 
 
 def mark_latest_published() -> None:

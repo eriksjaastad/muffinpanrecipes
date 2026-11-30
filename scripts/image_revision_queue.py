@@ -110,6 +110,7 @@ def ingest_candidates(
     # Validate the complete bounded manifest before the first external write.
     # A malformed later entry or stale retry must leave no orphan Blob objects.
     prepared = []
+    seen_hashes: set[str] = set()
     for index, item in enumerate(items, start=1):
         if not isinstance(item, dict):
             raise RuntimeError("candidate manifest entry is not an object")
@@ -137,18 +138,22 @@ def ingest_candidates(
             raise RuntimeError(f"candidate {index} is not a readable image") from exc
         if image_format != "PNG" or width < 512 or height < 512:
             raise RuntimeError(f"candidate {index} must be a PNG at least 512px on each edge")
-        candidate_id = f"{index:02d}-{image_revision.candidate_sha256(raw)[:12]}"
+        digest = image_revision.candidate_sha256(raw)
+        if digest in seen_hashes:
+            raise RuntimeError("candidate manifest contains duplicate image content")
+        seen_hashes.add(digest)
+        candidate_id = f"{index:02d}-{digest[:12]}"
         path = f"src/assets/images/revisions/{recipe_slug}/{job_id}/{candidate_id}.png"
-        prepared.append((candidate_id, path, raw, width, height, blockers))
+        prepared.append((candidate_id, path, raw, digest, width, height, blockers))
 
     records = []
-    for candidate_id, path, raw, width, height, blockers in prepared:
+    for candidate_id, path, raw, digest, width, height, blockers in prepared:
         url = store.save_image(path, raw)
         records.append({
             "candidate_id": candidate_id,
             "url": url,
             "path": path,
-            "sha256": image_revision.candidate_sha256(raw),
+            "sha256": digest,
             "width": width,
             "height": height,
             "blockers": blockers,
