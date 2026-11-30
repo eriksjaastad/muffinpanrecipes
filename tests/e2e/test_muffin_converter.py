@@ -169,6 +169,23 @@ def test_custom_measured_well_and_cavity_count_drive_partial_tray_math(
     )
 
 
+def test_custom_meat_pan_default_keeps_its_exact_decimal_capacity(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#recipe-family").select_option("meat")
+    page.locator("#meat-type").select_option("noPoultry")
+    page.locator("#pan-preset").select_option("custom")
+    page.locator("#pan-capacity").fill("0.3333")
+
+    expect(page.locator("#portion-cups")).to_have_value("0.3333")
+    _submit(page)
+
+    expect(page.locator("#converter-error")).to_have_text("")
+    expect(page.locator("#converter-results")).to_be_visible()
+    expect(page.locator("#portion-result")).to_have_text("0.3333 cup")
+
+
 def test_custom_well_capacity_refreshes_the_family_default_portion(
     page: Page, converter_url: str
 ) -> None:

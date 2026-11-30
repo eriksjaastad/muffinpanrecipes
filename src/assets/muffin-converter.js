@@ -293,7 +293,7 @@
           var capacity = selectedCapacity('pan-preset', 'pan-capacity', PAN_CAPACITIES);
           if (isPositiveNumber(capacity)) {
             var defaultAmount = defaultPortionCups(family, panPreset, capacity);
-            document.getElementById('portion-cups').value = Math.abs(defaultAmount - 1 / 3) < 0.0006 ? '1/3' : Number(defaultAmount.toFixed(4));
+            document.getElementById('portion-cups').value = Math.abs(defaultAmount - 1 / 3) < 1e-12 ? '1/3' : Number(defaultAmount.toFixed(4));
           }
         }
       }
