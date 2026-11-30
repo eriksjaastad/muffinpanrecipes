@@ -18,8 +18,13 @@ test('kitchen fractions parse and render without exposing calculator decimals', 
   assert.equal(formatCupAmount(1 / 3), '⅓ cup');
   assert.equal(formatCupAmount(0.5), '½ cup');
   assert.equal(formatCupAmount(1), '1 cup');
+  assert.equal(formatCupAmount(1.0001), '1 cup');
   assert.equal(formatCupAmount(14.5), '14 ½ cups');
   assert.equal(formatCupAmount(0.1), '0.1 cup');
+});
+
+test('standard quick-bread defaults preserve the original decimal operand', () => {
+  assert.equal(defaultPortionCups('quickBread', 'standard', 0.5), 0.3333);
 });
 
 const DEFAULT_INPUT = {
@@ -114,11 +119,22 @@ test('preset capacities and evidence-backed quick-bread portions stay distinct',
     muffinTop: 0.1875,
   });
   assert.equal(defaultPortionCups('quickBread', 'mini', 0.125), 0.078125);
-  assert.equal(defaultPortionCups('quickBread', 'standard', 0.5), 1 / 3);
+  assert.equal(defaultPortionCups('quickBread', 'standard', 0.5), 0.3333);
   assert.equal(defaultPortionCups('quickBread', 'jumbo', 1), 0.5);
   assert.equal(defaultPortionCups('meat', 'standard', 0.5), 0.5);
   assert.equal(defaultPortionCups('generic', 'standard', 0.5), 0.375);
   assert.equal(SOURCE_PAN_CAPACITIES.rectangle913, 14.5);
+});
+
+test('human-readable default preserves the legacy 0.3333 calculation results', () => {
+  const result = planMuffinPortions({
+    ...DEFAULT_INPUT,
+    mixtureCups: 999.9,
+    portionCups: defaultPortionCups('quickBread', 'standard', 0.5),
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.completePortions, 3000);
+  assert.equal(result.remainderCups, 0);
 });
 
 test('meat guidance uses thermometer endpoints and only supported first-check formats', () => {

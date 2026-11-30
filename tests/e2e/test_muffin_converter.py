@@ -90,6 +90,7 @@ def test_default_measured_plan_reports_complete_portions_trays_and_remainder(
     expect(page.locator("#partial-tray")).to_have_text("None")
     expect(page.locator("#remainder")).to_have_text("0 cups")
     expect(page.locator("#portion-cups")).to_have_value("1/3")
+    expect(page.locator("#portion-cups")).to_have_attribute("data-calculation-value", "0.3333")
     expect(page.locator("#portion-result")).to_have_text("⅓ cup")
 
 
