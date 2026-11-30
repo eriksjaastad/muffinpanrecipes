@@ -1,0 +1,282 @@
+"""Append-only control state for historical recipe-image revisions.
+
+The weekly photo-control log freezes a hero after Sunday publication. Changing
+an old hero is an editorial revision, not a late Wednesday review, so it uses a
+separate log with the same create-if-absent compare-and-swap storage contract.
+Generation, human approval and publication remain distinct states.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import secrets
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any
+from urllib.parse import urlsplit
+
+from backend.storage import PHOTO_CONTROL_MAX_VERSION, PhotoControlConflict, PhotoControlUnavailable
+
+SCHEMA = 1
+REQUESTED = "requested"
+GENERATING = "generating"
+READY = "ready"
+APPROVED = "approved"
+REJECTED = "rejected"
+PUBLISHING = "publishing"
+PUBLISHED = "published"
+FAILED = "failed"
+STATES = {REQUESTED, GENERATING, READY, APPROVED, REJECTED, PUBLISHING, PUBLISHED, FAILED}
+BUSY = {GENERATING, PUBLISHING}
+MAX_COMMENTS = 2_000
+MAX_CANDIDATES = 4
+
+
+class ImageRevisionError(ValueError):
+    """A requested transition is invalid or unsafe."""
+
+
+class ImageRevisionConflict(RuntimeError):
+    """Another actor changed the control before this transition."""
+
+
+@dataclass(frozen=True)
+class RevisionView:
+    recipe_slug: str
+    version: int
+    state: str | None
+    request: dict[str, Any] | None
+    candidates: tuple[dict[str, Any], ...]
+    decision: dict[str, Any] | None
+    publication: dict[str, Any] | None
+    raw: dict[str, Any] | None
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _text(value: object, *, limit: int = 4_000) -> bool:
+    return isinstance(value, str) and 0 < len(value.strip()) <= limit and "\x00" not in value
+
+
+def _url(value: object) -> bool:
+    if not _text(value):
+        return False
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return False
+    if parsed.scheme == "https":
+        return bool(parsed.hostname) and not parsed.username and not parsed.password
+    return parsed.scheme == "" and not parsed.netloc and value.startswith("/") and not value.startswith("//")
+
+
+def _request_valid(value: object, slug: str) -> bool:
+    return bool(
+        isinstance(value, dict)
+        and value.get("recipe_slug") == slug
+        and _text(value.get("recipe_title"), limit=300)
+        and _text(value.get("episode_id"), limit=64)
+        and _url(value.get("current_hero_url"))
+        and _text(value.get("job_id"), limit=64)
+        and _text(value.get("requested_at"), limit=64)
+        and _text(value.get("requested_by"), limit=320)
+        and isinstance(value.get("comments"), str)
+        and len(value["comments"]) <= MAX_COMMENTS
+    )
+
+
+def _candidate_valid(value: object) -> bool:
+    if not isinstance(value, dict):
+        return False
+    blockers = value.get("blockers")
+    return bool(
+        _text(value.get("candidate_id"), limit=64)
+        and _url(value.get("url"))
+        and _text(value.get("path"), limit=512)
+        and isinstance(value.get("sha256"), str)
+        and len(value["sha256"]) == 64
+        and all(c in "0123456789abcdef" for c in value["sha256"])
+        and isinstance(value.get("width"), int)
+        and not isinstance(value.get("width"), bool)
+        and value["width"] >= 512
+        and isinstance(value.get("height"), int)
+        and not isinstance(value.get("height"), bool)
+        and value["height"] >= 512
+        and isinstance(blockers, list)
+        and all(_text(item, limit=120) for item in blockers)
+    )
+
+
+def _view(slug: str, body: dict[str, Any] | None) -> RevisionView:
+    if body is None:
+        return RevisionView(slug, 0, None, None, (), None, None, None)
+    if (
+        not isinstance(body, dict)
+        or body.get("schema") != SCHEMA
+        or body.get("control_id") != slug
+        or not isinstance(body.get("version"), int)
+        or isinstance(body.get("version"), bool)
+        or body["version"] < 1
+        or body.get("state") not in STATES
+        or not _request_valid(body.get("request"), slug)
+    ):
+        raise PhotoControlUnavailable(f"image revision control for {slug!r} is malformed")
+    candidates = body.get("candidates")
+    if not isinstance(candidates, list) or len(candidates) > MAX_CANDIDATES:
+        raise PhotoControlUnavailable(f"image revision candidates for {slug!r} are malformed")
+    if not all(_candidate_valid(item) for item in candidates):
+        raise PhotoControlUnavailable(f"image revision candidate for {slug!r} is malformed")
+    ids = [item["candidate_id"] for item in candidates]
+    if len(ids) != len(set(ids)):
+        raise PhotoControlUnavailable(f"image revision candidates for {slug!r} are duplicated")
+    state = body["state"]
+    if state in {READY, APPROVED, REJECTED, PUBLISHING, PUBLISHED} and not candidates:
+        raise PhotoControlUnavailable(f"image revision state {state!r} has no candidates")
+    decision = body.get("decision")
+    if state in {APPROVED, REJECTED, PUBLISHING, PUBLISHED} and not isinstance(decision, dict):
+        raise PhotoControlUnavailable(f"image revision state {state!r} has no decision")
+    if isinstance(decision, dict) and decision.get("action") == "select":
+        selected = next((item for item in candidates if item["candidate_id"] == decision.get("candidate_id")), None)
+        if selected is None or selected["blockers"]:
+            raise PhotoControlUnavailable("approved image revision does not select a passing candidate")
+    return RevisionView(
+        slug,
+        body["version"],
+        state,
+        copy.deepcopy(body["request"]),
+        tuple(copy.deepcopy(candidates)),
+        copy.deepcopy(decision) if isinstance(decision, dict) else None,
+        copy.deepcopy(body.get("publication")) if isinstance(body.get("publication"), dict) else None,
+        copy.deepcopy(body),
+    )
+
+
+def read_view(store, recipe_slug: str) -> RevisionView:
+    return _view(recipe_slug, store.read_image_revision_control(recipe_slug))
+
+
+def _append(store, view: RevisionView, *, state: str, event: str, request: dict | None = None,
+            candidates: list[dict] | tuple[dict, ...] | None = None,
+            decision: dict | None = None, publication: dict | None = None) -> RevisionView:
+    version = view.version + 1
+    if version > PHOTO_CONTROL_MAX_VERSION:
+        raise ImageRevisionError("image revision log is full")
+    body = {
+        "schema": SCHEMA,
+        "control_id": view.recipe_slug,
+        "version": version,
+        "write_id": secrets.token_hex(8),
+        "state": state,
+        "request": copy.deepcopy(request if request is not None else view.request),
+        "candidates": copy.deepcopy(list(candidates if candidates is not None else view.candidates)),
+        "decision": copy.deepcopy(decision),
+        "publication": copy.deepcopy(publication),
+        "event": event,
+        "at": _now(),
+    }
+    proposed = _view(view.recipe_slug, body)
+    try:
+        store.create_image_revision_control_version(view.recipe_slug, version, body)
+    except PhotoControlConflict as exc:
+        raise ImageRevisionConflict("image revision changed; reload and try again") from exc
+    except PhotoControlUnavailable:
+        latest = store.read_image_revision_control(view.recipe_slug)
+        if not (latest and latest.get("version") == version and latest.get("write_id") == body["write_id"]):
+            raise
+    return proposed
+
+
+def request_revision(store, *, recipe_slug: str, recipe_title: str, episode_id: str,
+                     current_hero_url: str, comments: str, requested_by: str) -> RevisionView:
+    view = read_view(store, recipe_slug)
+    if view.state in BUSY:
+        raise ImageRevisionError(f"image revision is currently {view.state}")
+    if not isinstance(comments, str) or len(comments) > MAX_COMMENTS:
+        raise ImageRevisionError(f"comments must be at most {MAX_COMMENTS} characters")
+    request = {
+        "recipe_slug": recipe_slug,
+        "recipe_title": recipe_title.strip(),
+        "episode_id": episode_id.strip(),
+        "current_hero_url": current_hero_url.strip(),
+        "comments": comments.strip(),
+        "requested_by": requested_by.strip(),
+        "requested_at": _now(),
+        "job_id": secrets.token_hex(12),
+    }
+    if not _request_valid(request, recipe_slug):
+        raise ImageRevisionError("image revision request is incomplete")
+    return _append(store, view, state=REQUESTED, event="revision_requested", request=request,
+                   candidates=[], decision=None, publication=None)
+
+
+def claim_generation(store, recipe_slug: str, *, worker_id: str,
+                     expected_job_id: str | None = None) -> RevisionView:
+    view = read_view(store, recipe_slug)
+    if view.state != REQUESTED or not _text(worker_id, limit=120):
+        raise ImageRevisionError("image revision is not ready for generation")
+    if expected_job_id is not None and view.request["job_id"] != expected_job_id:
+        raise ImageRevisionConflict("a newer image revision request replaced this job")
+    request = {**view.request, "worker_id": worker_id.strip(), "generation_claimed_at": _now()}
+    return _append(store, view, state=GENERATING, event="generation_claimed", request=request,
+                   candidates=[], decision=None, publication=None)
+
+
+def record_candidates(store, recipe_slug: str, candidates: list[dict], *,
+                      expected_job_id: str | None = None) -> RevisionView:
+    view = read_view(store, recipe_slug)
+    if view.state != GENERATING:
+        raise ImageRevisionError("image revision is not being generated")
+    if expected_job_id is not None and view.request["job_id"] != expected_job_id:
+        raise ImageRevisionConflict("a newer image revision request replaced this job")
+    if not candidates or len(candidates) > MAX_CANDIDATES or not all(_candidate_valid(c) for c in candidates):
+        raise ImageRevisionError("generated candidates are incomplete or invalid")
+    return _append(store, view, state=READY, event="candidates_ready", candidates=candidates,
+                   decision=None, publication=None)
+
+
+def record_failure(store, recipe_slug: str, *, expected_job_id: str, error_code: str) -> RevisionView:
+    """Record a bounded operator-safe generation failure without raw provider output."""
+    view = read_view(store, recipe_slug)
+    if view.state != GENERATING or view.request["job_id"] != expected_job_id:
+        raise ImageRevisionConflict("image revision job is no longer the active generation")
+    if not _text(error_code, limit=120):
+        raise ImageRevisionError("generation failure needs a bounded error code")
+    request = {**view.request, "failure_code": error_code.strip(), "failed_at": _now()}
+    return _append(store, view, state=FAILED, event="generation_failed", request=request,
+                   candidates=[], decision=None, publication=None)
+
+
+def decide(store, recipe_slug: str, *, action: str, actor: str,
+           candidate_id: str | None = None, comments: str = "") -> RevisionView:
+    view = read_view(store, recipe_slug)
+    if view.state != READY:
+        raise ImageRevisionError("image revision is not ready for review")
+    if action not in {"select", "reject"} or not _text(actor, limit=320):
+        raise ImageRevisionError("invalid image revision decision")
+    if not isinstance(comments, str) or len(comments) > MAX_COMMENTS:
+        raise ImageRevisionError(f"comments must be at most {MAX_COMMENTS} characters")
+    if action == "select":
+        selected = next((item for item in view.candidates if item["candidate_id"] == candidate_id), None)
+        if selected is None:
+            raise ImageRevisionError("selected candidate is not in the current set")
+        if selected["blockers"]:
+            raise ImageRevisionError("selected candidate failed correctness checks")
+        state = APPROVED
+    else:
+        candidate_id = None
+        state = REJECTED
+    decision = {
+        "action": action,
+        "candidate_id": candidate_id,
+        "comments": comments.strip(),
+        "decided_by": actor.strip(),
+        "decided_at": _now(),
+    }
+    return _append(store, view, state=state, event=f"revision_{state}", decision=decision)
+
+
+def candidate_sha256(payload: bytes) -> str:
+    return hashlib.sha256(payload).hexdigest()

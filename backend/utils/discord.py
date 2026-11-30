@@ -264,6 +264,23 @@ def notify_photos_ready(episode_id: str, candidate_count: int, namespace: str = 
     )
 
 
+def build_image_revision_url(recipe_slug: str, base_url: Optional[str] = None) -> str:
+    """Authenticated admin page for one historical recipe-image revision."""
+    origin = (base_url or ADMIN_BASE_URL).rstrip("/")
+    return f"{origin}/admin/recipes/{recipe_slug}/images"
+
+
+def notify_image_revision_ready(recipe_slug: str, recipe_title: str, candidate_count: int) -> bool:
+    """Tell Erik that a Mini-generated historical image set is ready."""
+    url = build_image_revision_url(recipe_slug)
+    return send_alert(
+        subject="Recipe images ready",
+        body=f"{_short(recipe_title)} · {candidate_count} candidates · review, reject, or request another pass\n{url}",
+        severity="info",
+        url=url,
+    )
+
+
 def notify_publish_held(episode_id: str, reason: str, namespace: str = "") -> bool:
     """Sunday held the publish for photo approval. Sent once per hold."""
     label = {

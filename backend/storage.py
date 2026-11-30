@@ -98,6 +98,7 @@ PHOTO_CONTROL_DIR = ROOT / "data" / "photo_control"
 # own directory / key prefix, kept beside photo_control.
 PHOTO_CONTROL_LOG = "photo_control"
 ADMIN_RERUN_LOG = "admin_rerun_control"
+IMAGE_REVISION_LOG = "image_revision_control"
 _PHOTO_CONTROL_EPISODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _PHOTO_CONTROL_VERSION_RE = re.compile(r"^v(\d{6})\.json$")
 PHOTO_CONTROL_MAX_VERSION = 999_999
@@ -137,14 +138,20 @@ def _photo_control_name(version: int) -> str:
 
 
 def _validated_control_body(data: object, episode_id: str, version: int) -> dict:
-    """A version body must name its own episode and version, or it is unusable."""
+    """A version body must name its own control key and version.
+
+    Historical photo controls predate generic control logs and use
+    ``episode_id``. New logs use ``control_id`` so a recipe slug is not
+    mislabeled as an episode. Both remain immutable and version checked.
+    """
+    control_id = data.get("control_id", data.get("episode_id")) if isinstance(data, dict) else None
     if (
         not isinstance(data, dict)
-        or data.get("episode_id") != episode_id
+        or control_id != episode_id
         or data.get("version") != version
     ):
         raise PhotoControlUnavailable(
-            f"photo control {episode_id} v{version} has an unexpected body"
+            f"control {episode_id} v{version} has an unexpected body"
         )
     return data
 
@@ -744,6 +751,14 @@ class _FilesystemBackend:
     def create_admin_rerun_control_version(self, episode_id: str, version: int, body: dict) -> None:
         """Create admin re-run claim version ``version``; PhotoControlConflict if it exists."""
         self._create_control_version(episode_id, version, body, ADMIN_RERUN_LOG)
+
+    def read_image_revision_control(self, recipe_slug: str) -> Optional[dict]:
+        """Latest historical-image revision state for one published recipe."""
+        return self._read_control_log(recipe_slug, IMAGE_REVISION_LOG)
+
+    def create_image_revision_control_version(self, recipe_slug: str, version: int, body: dict) -> None:
+        """Append one immutable historical-image revision state."""
+        self._create_control_version(recipe_slug, version, body, IMAGE_REVISION_LOG)
 
     def _read_control_log(self, episode_id: str, log: str) -> Optional[dict]:
         directory = self._photo_control_dir(episode_id, log)
@@ -1604,6 +1619,21 @@ class _CloudBackend:
                 self._fs.create_admin_rerun_control_version(episode_id, version, body)
             return
         self._create_blob_control_version(episode_id, version, body, ADMIN_RERUN_LOG)
+
+    def read_image_revision_control(self, recipe_slug: str) -> Optional[dict]:
+        """Latest historical-image revision state for one published recipe."""
+        if not self._has_cloud():
+            with self._fs.prefix_scope(self.prefix):
+                return self._fs.read_image_revision_control(recipe_slug)
+        return self._read_blob_control(recipe_slug, IMAGE_REVISION_LOG)
+
+    def create_image_revision_control_version(self, recipe_slug: str, version: int, body: dict) -> None:
+        """Append one immutable historical-image revision state."""
+        if not self._has_cloud():
+            with self._fs.prefix_scope(self.prefix):
+                self._fs.create_image_revision_control_version(recipe_slug, version, body)
+            return
+        self._create_blob_control_version(recipe_slug, version, body, IMAGE_REVISION_LOG)
 
     def _create_blob_control_version(self, episode_id: str, version: int, body: dict, log: str) -> None:
         import requests as _requests

@@ -445,6 +445,7 @@ def create_routes(app: FastAPI):
                 "title": r["title"].strip(),
                 "category": str(r.get("category") or ""),
                 "episode_id": str(r.get("episode_id") or ""),
+                "image": str(r.get("image") or ""),
             }
             for r in recipes
             if isinstance(r, dict)
@@ -465,6 +466,161 @@ def create_routes(app: FastAPI):
             "recipes.html",
             {"request": request, "recipes": _published_catalog()},
         )
+
+    def _published_recipe(recipe_slug: str) -> dict:
+        _sanitize_id(recipe_slug, "recipe slug")
+        recipe = next((item for item in _published_catalog() if item["slug"] == recipe_slug), None)
+        if recipe is None:
+            raise HTTPException(status_code=404, detail="Published recipe not found")
+        return recipe
+
+    def _revision_payload(view) -> dict:
+        from backend.publishing.episode_renderer import _to_local_image_url
+
+        candidates = []
+        for candidate in view.candidates:
+            candidates.append({
+                **candidate,
+                "display_url": _to_local_image_url(candidate["url"]),
+                "eligible": not candidate["blockers"],
+            })
+        return {
+            "state": view.state,
+            "version": view.version,
+            "request": view.request,
+            "candidates": candidates,
+            "decision": view.decision,
+            "publication": view.publication,
+        }
+
+    @app.get("/admin/recipes/{recipe_slug}/images", response_class=HTMLResponse)
+    async def recipe_image_revision(
+        request: Request,
+        recipe_slug: str,
+        user: dict = Depends(require_auth),
+    ):
+        """Review the current hero and historical image-revision state."""
+        from backend.utils import image_revision
+
+        recipe = _published_recipe(recipe_slug)
+        try:
+            view = image_revision.read_view(_cloud_storage(), recipe_slug)
+        except Exception as exc:
+            logger.error(f"Image revision read failed for {recipe_slug}: {type(exc).__name__}: {exc}")
+            raise HTTPException(status_code=503, detail="Could not read image revision state")
+        return app.state.templates.TemplateResponse(
+            request,
+            "recipe_images.html",
+            {
+                "request": request,
+                "recipe": recipe,
+                "revision": _revision_payload(view),
+                "user": user,
+            },
+        )
+
+    class ImageRevisionRequest(BaseModel):
+        comments: str = ""
+
+        @field_validator("comments")
+        @classmethod
+        def bound_comments(cls, value: str) -> str:
+            from backend.utils.image_revision import MAX_COMMENTS
+
+            if len(value) > MAX_COMMENTS:
+                raise ValueError(f"comments must be at most {MAX_COMMENTS} characters")
+            return value
+
+    @app.post("/admin/recipes/{recipe_slug}/images/request")
+    async def request_recipe_image_revision(
+        recipe_slug: str,
+        request_data: ImageRevisionRequest,
+        request: Request,
+        user: dict = Depends(require_auth),
+    ):
+        """Queue a Mini-generated historical reshoot; never publish from this route."""
+        from backend.utils import image_revision
+
+        _require_same_origin(request)
+        recipe = _published_recipe(recipe_slug)
+        if not recipe["image"]:
+            raise HTTPException(status_code=409, detail="Published recipe has no current hero to version")
+        try:
+            view = image_revision.request_revision(
+                _cloud_storage(),
+                recipe_slug=recipe_slug,
+                recipe_title=recipe["title"],
+                episode_id=recipe["episode_id"] or f"seed-{recipe_slug}",
+                current_hero_url=recipe["image"],
+                comments=request_data.comments,
+                requested_by=str(user.get("email") or user.get("sub") or "unknown"),
+            )
+        except image_revision.ImageRevisionError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        except Exception as exc:
+            logger.error(f"Image revision request failed for {recipe_slug}: {type(exc).__name__}: {exc}")
+            raise HTTPException(status_code=503, detail="Could not confirm the image revision request")
+        return {
+            "success": True,
+            "state": view.state,
+            "version": view.version,
+            "job_id": view.request["job_id"],
+            "message": "Image revision queued. The current live hero is unchanged.",
+        }
+
+    class ImageRevisionDecision(BaseModel):
+        action: str
+        candidate_id: Optional[str] = None
+        comments: str = ""
+
+        @field_validator("action")
+        @classmethod
+        def valid_action(cls, value: str) -> str:
+            if value not in {"select", "reject"}:
+                raise ValueError("action must be select or reject")
+            return value
+
+        @field_validator("comments")
+        @classmethod
+        def bound_decision_comments(cls, value: str) -> str:
+            from backend.utils.image_revision import MAX_COMMENTS
+
+            if len(value) > MAX_COMMENTS:
+                raise ValueError(f"comments must be at most {MAX_COMMENTS} characters")
+            return value
+
+    @app.post("/admin/recipes/{recipe_slug}/images/decision")
+    async def decide_recipe_image_revision(
+        recipe_slug: str,
+        request_data: ImageRevisionDecision,
+        request: Request,
+        user: dict = Depends(require_auth),
+    ):
+        """Approve one passing candidate or reject the set; never publish here."""
+        from backend.utils import image_revision
+
+        _require_same_origin(request)
+        _published_recipe(recipe_slug)
+        try:
+            view = image_revision.decide(
+                _cloud_storage(),
+                recipe_slug,
+                action=request_data.action,
+                candidate_id=request_data.candidate_id,
+                comments=request_data.comments,
+                actor=str(user.get("email") or user.get("sub") or "unknown"),
+            )
+        except image_revision.ImageRevisionError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        except Exception as exc:
+            logger.error(f"Image revision decision failed for {recipe_slug}: {type(exc).__name__}: {exc}")
+            raise HTTPException(status_code=503, detail="Could not confirm the image revision decision")
+        message = (
+            "Candidate approved for the publication worker. The live hero is still unchanged."
+            if view.state == image_revision.APPROVED
+            else "Candidate set rejected. The live hero is unchanged."
+        )
+        return {"success": True, "state": view.state, "version": view.version, "message": message}
     
     @app.get("/admin/recipes/{recipe_id}")
     async def get_recipe_detail(
