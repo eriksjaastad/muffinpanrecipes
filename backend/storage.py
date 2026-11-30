@@ -99,6 +99,7 @@ PHOTO_CONTROL_DIR = ROOT / "data" / "photo_control"
 PHOTO_CONTROL_LOG = "photo_control"
 ADMIN_RERUN_LOG = "admin_rerun_control"
 IMAGE_REVISION_LOG = "image_revision_control"
+CATALOG_PUBLICATION_LOG = "catalog_publication_control"
 _PHOTO_CONTROL_EPISODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _PHOTO_CONTROL_VERSION_RE = re.compile(r"^v(\d{6})\.json$")
 PHOTO_CONTROL_MAX_VERSION = 999_999
@@ -718,7 +719,11 @@ class _FilesystemBackend:
         # production's episode file. A separate test control would pair it
         # with production's photos and claim an isolation that does not
         # exist: refuse instead (#7936). The test namespace is cloud-only.
-        if self.prefix and not self.namespaces_episodes():
+        if (
+            self.prefix
+            and not self.namespaces_episodes()
+            and log != CATALOG_PUBLICATION_LOG
+        ):
             raise PhotoControlUnavailable(
                 "the test namespace's photo review is cloud-only: local episodes are not "
                 "separated from production"
@@ -759,6 +764,14 @@ class _FilesystemBackend:
     def create_image_revision_control_version(self, recipe_slug: str, version: int, body: dict) -> None:
         """Append one immutable historical-image revision state."""
         self._create_control_version(recipe_slug, version, body, IMAGE_REVISION_LOG)
+
+    def read_catalog_publication_control(self) -> Optional[dict]:
+        """Latest cross-runtime catalog publication claim."""
+        return self._read_control_log("catalog", CATALOG_PUBLICATION_LOG)
+
+    def create_catalog_publication_control_version(self, version: int, body: dict) -> None:
+        """Append one immutable cross-runtime catalog publication claim."""
+        self._create_control_version("catalog", version, body, CATALOG_PUBLICATION_LOG)
 
     def _read_control_log(self, episode_id: str, log: str) -> Optional[dict]:
         directory = self._photo_control_dir(episode_id, log)
@@ -1635,6 +1648,21 @@ class _CloudBackend:
             return
         self._create_blob_control_version(recipe_slug, version, body, IMAGE_REVISION_LOG)
 
+    def read_catalog_publication_control(self) -> Optional[dict]:
+        """Latest cross-runtime catalog publication claim."""
+        if not self._has_cloud():
+            with self._fs.prefix_scope(self.prefix):
+                return self._fs.read_catalog_publication_control()
+        return self._read_blob_control("catalog", CATALOG_PUBLICATION_LOG)
+
+    def create_catalog_publication_control_version(self, version: int, body: dict) -> None:
+        """Append one immutable cross-runtime catalog publication claim."""
+        if not self._has_cloud():
+            with self._fs.prefix_scope(self.prefix):
+                self._fs.create_catalog_publication_control_version(version, body)
+            return
+        self._create_blob_control_version("catalog", version, body, CATALOG_PUBLICATION_LOG)
+
     def _create_blob_control_version(self, episode_id: str, version: int, body: dict, log: str) -> None:
         import requests as _requests
 
@@ -2000,7 +2028,10 @@ class _CloudBackend:
         return f"https://blob.vercel-storage.com/{key}"
 
     def image_exists(self, relative_path: str) -> bool:
-        return self._fs.image_exists(relative_path)
+        if not self._has_cloud():
+            return self._fs.image_exists(relative_path)
+        key = f"{self.prefix}{self._blob_key(relative_path)}"
+        return self._find_exact_blob(key) is not None
 
     def image_variants_available(self, image_key: str) -> bool:
         """HEAD-check the smallest WebP variant blob for a rendered image (#6755).

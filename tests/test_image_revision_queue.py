@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from backend.utils import image_revision
@@ -85,3 +86,86 @@ def test_next_job_skips_non_requested_state():
         store, view.recipe_slug, worker_id="saga-mini", expected_job_id=view.request["job_id"],
     )
     assert image_revision_queue.next_job(catalog, store) is None
+
+
+def test_malformed_later_candidate_performs_zero_uploads(tmp_path: Path):
+    store = UploadStore()
+    view, _catalog = _job(store)
+    image_revision.claim_generation(
+        store, view.recipe_slug, worker_id="saga-mini", expected_job_id=view.request["job_id"],
+    )
+    image_path = tmp_path / "candidate.png"
+    Image.new("RGB", (1024, 1024), "blue").save(image_path)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "recipe_slug": view.recipe_slug,
+        "job_id": view.request["job_id"],
+        "candidates": [
+            {"file": str(image_path), "blockers": []},
+            {"file": str(image_path), "blockers": [7]},
+        ],
+    }))
+
+    with pytest.raises(RuntimeError, match="bounded string list"):
+        image_revision_queue.ingest_candidates(
+            view.recipe_slug, view.request["job_id"], manifest, store,
+        )
+    assert store.uploads == {}
+
+
+def test_stale_ingest_performs_zero_uploads(tmp_path: Path):
+    store = UploadStore()
+    view, _catalog = _job(store)
+    image_path = tmp_path / "candidate.png"
+    Image.new("RGB", (1024, 1024), "blue").save(image_path)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "recipe_slug": view.recipe_slug,
+        "job_id": view.request["job_id"],
+        "candidates": [{"file": str(image_path), "blockers": []}],
+    }))
+
+    with pytest.raises(RuntimeError, match="current generating job"):
+        image_revision_queue.ingest_candidates(
+            view.recipe_slug, view.request["job_id"], manifest, store,
+        )
+    assert store.uploads == {}
+
+
+def test_failed_ready_notification_is_persisted_and_retryable(tmp_path: Path):
+    store = UploadStore()
+    view, _catalog = _job(store)
+    image_revision.claim_generation(
+        store, view.recipe_slug, worker_id="saga-mini", expected_job_id=view.request["job_id"],
+    )
+    image_path = tmp_path / "candidate.png"
+    Image.new("RGB", (1024, 1024), "blue").save(image_path)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "recipe_slug": view.recipe_slug,
+        "job_id": view.request["job_id"],
+        "candidates": [{"file": str(image_path), "blockers": []}],
+    }))
+
+    with pytest.raises(RuntimeError, match="notification failed"):
+        image_revision_queue.ingest_candidates(
+            view.recipe_slug,
+            view.request["job_id"],
+            manifest,
+            store,
+            notifier=lambda *_args: False,
+        )
+    failed = image_revision.read_view(store, view.recipe_slug)
+    assert failed.state == image_revision.READY
+    assert failed.notification["status"] == "failed"
+    assert failed.notification["attempts"] == 1
+
+    sent = image_revision_queue.retry_notification(
+        view.recipe_slug,
+        view.request["job_id"],
+        store,
+        notifier=lambda *_args: True,
+    )
+    assert sent.notification["status"] == "sent"
+    assert sent.notification["attempts"] == 2
+    assert len(store.uploads) == 1

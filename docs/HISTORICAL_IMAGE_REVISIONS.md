@@ -35,6 +35,7 @@ uv run python scripts/image_revision_queue.py next
 uv run python scripts/image_revision_queue.py prompt --slug SLUG --job-id JOB_ID
 uv run python scripts/image_revision_queue.py claim --slug SLUG --job-id JOB_ID
 uv run python scripts/image_revision_queue.py ingest --slug SLUG --job-id JOB_ID --manifest MANIFEST.json
+uv run python scripts/image_revision_queue.py notify --slug SLUG --job-id JOB_ID
 uv run python scripts/image_revision_queue.py fail --slug SLUG --job-id JOB_ID --error-code provider_timeout
 
 # Approved publication / requested rollback queue
@@ -50,8 +51,10 @@ of blocker codes; it never contains provider credentials or raw provider logs.
 ## Batch, cost, and production verification
 
 - **Batch size:** one recipe job at a time. The publication command takes a
-  non-blocking Mini-wide file lock, so a concurrent publisher fails before any
-  write. `next` returns one job and the
+  non-blocking Mini-wide file lock and an append-only cross-runtime catalog
+  claim shared with Sunday publication. A concurrent Mini worker fails before
+  any write, while a Sunday/historical collision leaves the losing operation
+  visibly pending for deterministic retry. `next` returns one job and the
   publication worker completes or visibly blocks it before taking another.
   One job may contain at most four candidates. There is no bulk/backfill mode.
 - **Cost ceiling:** the default worker uses the configured Codex OAuth image
@@ -73,6 +76,10 @@ of blocker codes; it never contains provider credentials or raw provider logs.
 
 - A request is bound to the hero that was live when Erik asked for the reshoot.
 - A worker completion is bound to the exact current job ID.
+- The complete candidate manifest and active job are validated before the first
+  image upload; a malformed or stale ingest creates no orphan candidate.
+- A failed ready notification is recorded as alert debt and retried with the
+  `notify` command without uploading the candidates again.
 - A blocked candidate cannot be approved.
 - Catalog or episode hero drift aborts publication and rollback.
 - A partial publication is never guessed successful; its checkpoint stays

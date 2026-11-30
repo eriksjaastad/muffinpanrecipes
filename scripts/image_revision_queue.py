@@ -88,14 +88,43 @@ def _manifest(path: Path) -> dict[str, Any]:
     return payload
 
 
-def ingest_candidates(recipe_slug: str, job_id: str, manifest_path: Path, store=storage) -> image_revision.RevisionView:
+def ingest_candidates(
+    recipe_slug: str,
+    job_id: str,
+    manifest_path: Path,
+    store=storage,
+    notifier=None,
+) -> image_revision.RevisionView:
     payload = _manifest(manifest_path)
     if payload.get("recipe_slug") != recipe_slug or payload.get("job_id") != job_id:
         raise RuntimeError("candidate manifest does not match the claimed job")
-    records = []
-    for index, item in enumerate(payload["candidates"], start=1):
+    view = image_revision.read_view(store, recipe_slug)
+    if view.state != image_revision.GENERATING or view.request["job_id"] != job_id:
+        raise RuntimeError("candidate manifest does not belong to the current generating job")
+    items = payload["candidates"]
+    if not 1 <= len(items) <= image_revision.MAX_CANDIDATES:
+        raise RuntimeError(
+            f"candidate manifest must contain 1-{image_revision.MAX_CANDIDATES} candidates"
+        )
+
+    # Validate the complete bounded manifest before the first external write.
+    # A malformed later entry or stale retry must leave no orphan Blob objects.
+    prepared = []
+    for index, item in enumerate(items, start=1):
         if not isinstance(item, dict):
             raise RuntimeError("candidate manifest entry is not an object")
+        blockers = item.get("blockers")
+        if (
+            not isinstance(blockers, list)
+            or len(blockers) > image_revision.MAX_BLOCKERS
+            or not all(
+                isinstance(value, str)
+                and 0 < len(value.strip()) <= 120
+                and "\x00" not in value
+                for value in blockers
+            )
+        ):
+            raise RuntimeError(f"candidate {index} blockers must be a bounded string list")
         source = Path(str(item.get("file") or "")).expanduser().resolve()
         try:
             raw = source.read_bytes()
@@ -110,10 +139,11 @@ def ingest_candidates(recipe_slug: str, job_id: str, manifest_path: Path, store=
             raise RuntimeError(f"candidate {index} must be a PNG at least 512px on each edge")
         candidate_id = f"{index:02d}-{image_revision.candidate_sha256(raw)[:12]}"
         path = f"src/assets/images/revisions/{recipe_slug}/{job_id}/{candidate_id}.png"
+        prepared.append((candidate_id, path, raw, width, height, blockers))
+
+    records = []
+    for candidate_id, path, raw, width, height, blockers in prepared:
         url = store.save_image(path, raw)
-        blockers = item.get("blockers")
-        if not isinstance(blockers, list) or not all(isinstance(value, str) for value in blockers):
-            raise RuntimeError(f"candidate {index} blockers must be a string list")
         records.append({
             "candidate_id": candidate_id,
             "url": url,
@@ -126,10 +156,36 @@ def ingest_candidates(recipe_slug: str, job_id: str, manifest_path: Path, store=
     view = image_revision.record_candidates(
         store, recipe_slug, records, expected_job_id=job_id,
     )
-    if store is storage:
+    if notifier is None and store is storage:
         from backend.utils.discord import notify_image_revision_ready
 
-        notify_image_revision_ready(recipe_slug, view.request["recipe_title"], len(records))
+        notifier = notify_image_revision_ready
+    if notifier is not None:
+        delivered = bool(notifier(recipe_slug, view.request["recipe_title"], len(records)))
+        view = image_revision.record_notification(
+            store, recipe_slug, delivered=delivered, expected_job_id=job_id,
+        )
+        if not delivered:
+            raise RuntimeError(
+                "candidates are ready but the review notification failed; run notify to retry"
+            )
+    return view
+
+
+def retry_notification(recipe_slug: str, job_id: str, store=storage, notifier=None):
+    view = image_revision.read_view(store, recipe_slug)
+    if view.state != image_revision.READY or view.request["job_id"] != job_id:
+        raise RuntimeError("notification does not belong to the current ready job")
+    if notifier is None:
+        from backend.utils.discord import notify_image_revision_ready
+
+        notifier = notify_image_revision_ready
+    delivered = bool(notifier(recipe_slug, view.request["recipe_title"], len(view.candidates)))
+    view = image_revision.record_notification(
+        store, recipe_slug, delivered=delivered, expected_job_id=job_id,
+    )
+    if not delivered:
+        raise RuntimeError("review notification failed and remains owed")
     return view
 
 
@@ -148,6 +204,9 @@ def main() -> int:
     ingest.add_argument("--slug", required=True)
     ingest.add_argument("--job-id", required=True)
     ingest.add_argument("--manifest", type=Path, required=True)
+    notify = sub.add_parser("notify")
+    notify.add_argument("--slug", required=True)
+    notify.add_argument("--job-id", required=True)
     fail = sub.add_parser("fail")
     fail.add_argument("--slug", required=True)
     fail.add_argument("--job-id", required=True)
@@ -169,6 +228,8 @@ def main() -> int:
         )
     elif args.command == "ingest":
         view = ingest_candidates(args.slug, args.job_id, args.manifest)
+    elif args.command == "notify":
+        view = retry_notification(args.slug, args.job_id)
     else:
         view = image_revision.record_failure(
             storage, args.slug, expected_job_id=args.job_id, error_code=args.error_code,

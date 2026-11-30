@@ -31,7 +31,7 @@ from backend.storage import (
     _jpeg_fallback_key,
     storage,
 )
-from backend.utils import episode_integrity
+from backend.utils import catalog_publication, episode_integrity
 from backend.utils.pan_library import SIZES, pan_size_of
 from backend.utils.recipe_copy import INTRO_PLACEHOLDER
 from backend.utils.logging import get_logger
@@ -1289,6 +1289,9 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
         return None
 
     slug = catalog_slug(episode)
+    operation = catalog_publication.claim(
+        storage, f"sunday:{episode.get('episode_id', '')}:{slug}",
+    )
 
     # Build the hero image URL using /blob-images/ rewrite. Store the
     # WebP variant in the catalog so the index page loads ~5% of the PNG
@@ -1377,6 +1380,7 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
         reason = _catalog_duplicate_reason(new_entry, existing_entry)
         if reason:
             logger.info(f"Recipe '{slug}' already in catalog ({reason}) — skipping")
+            catalog_publication.complete(storage, operation)
             return None
 
     # Prepend new recipe (becomes featured)
@@ -1386,6 +1390,7 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
     try:
         content = json.dumps(catalog, indent=2)
         url = storage.save_page("pages/recipes.json", content)
+        catalog_publication.complete(storage, operation)
         logger.info(f"Published recipe '{slug}' to catalog ({len(catalog['recipes'])} total)")
         return url
     # governance: allow-silent SF002: sole caller _publish_sunday_sources raises "Recipe catalog write did not complete" on None unless the catalog already holds the episode

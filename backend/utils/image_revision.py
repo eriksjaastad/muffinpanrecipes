@@ -41,7 +41,9 @@ BUSY = {GENERATING, PUBLISHING, ROLLING_BACK}
 MAX_COMMENTS = 2_000
 MAX_SEALED_TEXT = 4_096
 MAX_CANDIDATES = 4
+MAX_BLOCKERS = 16
 _SEALED_PREFIX = "sealed:v1:"
+_KEEP = object()
 
 
 class ImageRevisionError(ValueError):
@@ -61,6 +63,7 @@ class RevisionView:
     candidates: tuple[dict[str, Any], ...]
     decision: dict[str, Any] | None
     publication: dict[str, Any] | None
+    notification: dict[str, Any] | None
     raw: dict[str, Any] | None
 
 
@@ -151,13 +154,14 @@ def _candidate_valid(value: object) -> bool:
         and not isinstance(value.get("height"), bool)
         and value["height"] >= 512
         and isinstance(blockers, list)
+        and len(blockers) <= MAX_BLOCKERS
         and all(_text(item, limit=120) for item in blockers)
     )
 
 
 def _view(slug: str, body: dict[str, Any] | None) -> RevisionView:
     if body is None:
-        return RevisionView(slug, 0, None, None, (), None, None, None)
+        return RevisionView(slug, 0, None, None, (), None, None, None, None)
     if (
         not isinstance(body, dict)
         or body.get("schema") != SCHEMA
@@ -198,6 +202,19 @@ def _view(slug: str, body: dict[str, Any] | None) -> RevisionView:
         selected = next((item for item in candidates if item["candidate_id"] == decision.get("candidate_id")), None)
         if selected is None or selected["blockers"]:
             raise PhotoControlUnavailable("approved image revision does not select a passing candidate")
+    notification = body.get("notification")
+    if notification is not None and not (
+        isinstance(notification, dict)
+        and notification.get("status") in {"pending", "failed", "sent"}
+        and isinstance(notification.get("attempts"), int)
+        and not isinstance(notification.get("attempts"), bool)
+        and notification["attempts"] >= 0
+        and (
+            notification.get("last_attempt_at") is None
+            or _text(notification["last_attempt_at"], limit=64)
+        )
+    ):
+        raise PhotoControlUnavailable(f"image revision notification for {slug!r} is malformed")
     return RevisionView(
         slug,
         body["version"],
@@ -206,6 +223,7 @@ def _view(slug: str, body: dict[str, Any] | None) -> RevisionView:
         tuple(copy.deepcopy(candidates)),
         copy.deepcopy(decision) if isinstance(decision, dict) else None,
         copy.deepcopy(body.get("publication")) if isinstance(body.get("publication"), dict) else None,
+        copy.deepcopy(notification) if isinstance(notification, dict) else None,
         copy.deepcopy(body),
     )
 
@@ -216,7 +234,8 @@ def read_view(store, recipe_slug: str) -> RevisionView:
 
 def _append(store, view: RevisionView, *, state: str, event: str, request: dict | None = None,
             candidates: list[dict] | tuple[dict, ...] | None = None,
-            decision: dict | None = None, publication: dict | None = None) -> RevisionView:
+            decision: dict | None = None, publication: dict | None = None,
+            notification: dict | None | object = _KEEP) -> RevisionView:
     version = view.version + 1
     if version > PHOTO_CONTROL_MAX_VERSION:
         raise ImageRevisionError("image revision log is full")
@@ -230,6 +249,9 @@ def _append(store, view: RevisionView, *, state: str, event: str, request: dict 
         "candidates": copy.deepcopy(list(candidates if candidates is not None else view.candidates)),
         "decision": copy.deepcopy(decision),
         "publication": copy.deepcopy(publication),
+        "notification": copy.deepcopy(
+            view.notification if notification is _KEEP else notification
+        ),
         "event": event,
         "at": _now(),
     }
@@ -265,7 +287,7 @@ def request_revision(store, *, recipe_slug: str, recipe_title: str, episode_id: 
     if not _request_valid(request, recipe_slug):
         raise ImageRevisionError("image revision request is incomplete")
     return _append(store, view, state=REQUESTED, event="revision_requested", request=request,
-                   candidates=[], decision=None, publication=None)
+                   candidates=[], decision=None, publication=None, notification=None)
 
 
 def claim_generation(store, recipe_slug: str, *, worker_id: str,
@@ -289,8 +311,39 @@ def record_candidates(store, recipe_slug: str, candidates: list[dict], *,
         raise ImageRevisionConflict("a newer image revision request replaced this job")
     if not candidates or len(candidates) > MAX_CANDIDATES or not all(_candidate_valid(c) for c in candidates):
         raise ImageRevisionError("generated candidates are incomplete or invalid")
-    return _append(store, view, state=READY, event="candidates_ready", candidates=candidates,
-                   decision=None, publication=None)
+    return _append(
+        store,
+        view,
+        state=READY,
+        event="candidates_ready",
+        candidates=candidates,
+        decision=None,
+        publication=None,
+        notification={"status": "pending", "attempts": 0, "last_attempt_at": None},
+    )
+
+
+def record_notification(store, recipe_slug: str, *, delivered: bool,
+                        expected_job_id: str) -> RevisionView:
+    """Persist review-alert delivery or debt without re-ingesting candidates."""
+    view = read_view(store, recipe_slug)
+    if view.state != READY or view.request["job_id"] != expected_job_id:
+        raise ImageRevisionError("notification does not belong to the current ready job")
+    prior = view.notification or {"attempts": 0}
+    return _append(
+        store,
+        view,
+        state=READY,
+        event="notification_sent" if delivered else "notification_failed",
+        candidates=list(view.candidates),
+        decision=None,
+        publication=None,
+        notification={
+            "status": "sent" if delivered else "failed",
+            "attempts": int(prior.get("attempts", 0)) + 1,
+            "last_attempt_at": _now(),
+        },
+    )
 
 
 def record_failure(store, recipe_slug: str, *, expected_job_id: str, error_code: str) -> RevisionView:

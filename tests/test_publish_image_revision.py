@@ -5,7 +5,8 @@ import json
 
 import pytest
 
-from backend.utils import image_revision
+from backend.publishing import episode_renderer
+from backend.utils import catalog_publication, image_revision
 from scripts import publish_image_revision
 from tests.test_historical_image_revision import Store, candidate
 
@@ -83,6 +84,12 @@ class PublicationStore(Store):
 
     def image_exists(self, path):
         return path in self.available_images
+
+    def image_variants_available(self, _path):
+        return False
+
+    def jpeg_fallback_available(self, _path):
+        return False
 
 
 class FailOnceStore(PublicationStore):
@@ -216,6 +223,52 @@ def test_publication_refuses_when_approved_png_is_missing():
         publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
     assert image_revision.read_view(store, SLUG).state == image_revision.APPROVED
     assert current_row(store)["image"] == OLD
+
+
+def test_resumed_publication_rechecks_that_approved_png_still_exists():
+    store = FailOnceStore()
+    approve(store)
+    with pytest.raises(OSError, match="simulated"):
+        publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    store.available_images.clear()
+
+    with pytest.raises(RuntimeError, match="no longer available"):
+        publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    assert image_revision.read_view(store, SLUG).state == image_revision.PUBLISHING
+
+
+def test_historical_and_sunday_publishers_share_one_cross_runtime_claim(monkeypatch):
+    store = PublicationStore()
+    approved = approve(store)
+    operation_id = f"historical:{approved.request['job_id']}:publish"
+    held = catalog_publication.claim(store, operation_id)
+    monkeypatch.setattr(episode_renderer, "storage", store)
+    sunday = {
+        "episode_id": "2026-W99",
+        "recipe_id": "new-week",
+        "image_urls": ["https://blob.example/images/new-week.png"],
+        "stages": {"monday": {"recipe_data": {
+            "title": "Sunday Test Cups",
+            "category": "savory",
+            "description": "A distinct Sunday recipe.",
+            "prep_time": 10,
+            "cook_time": 20,
+            "servings": 12,
+            "ingredients": [{"amount": "6", "item": "eggs"}],
+            "instructions": ["Bake the cups."],
+        }}},
+    }
+
+    with pytest.raises(catalog_publication.CatalogPublicationConflict, match="in progress"):
+        episode_renderer.publish_recipe_to_catalog(sunday)
+
+    publish_image_revision._publish_locked(
+        SLUG, actor="saga-mini", publication_claim=held, store=store,
+    )
+    episode_renderer.publish_recipe_to_catalog(sunday)
+    rows = json.loads(store.pages["pages/recipes.json"])["recipes"]
+    assert [row["slug"] for row in rows] == ["sunday-test-cups", SLUG]
+    assert rows[1]["image"].endswith("/one.png")
 
 
 def test_global_publication_lock_rejects_a_second_worker(tmp_path, monkeypatch):

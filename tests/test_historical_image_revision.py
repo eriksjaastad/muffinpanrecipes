@@ -11,6 +11,7 @@ from backend.utils import image_revision
 class Store:
     def __init__(self):
         self.versions: dict[str, dict[int, dict]] = {}
+        self.catalog_versions: dict[int, dict] = {}
 
     def read_image_revision_control(self, slug):
         versions = self.versions.get(slug, {})
@@ -23,6 +24,19 @@ class Store:
         if version > 1 and version - 1 not in versions:
             raise PhotoControlConflict("missing predecessor")
         versions[version] = copy.deepcopy(body)
+
+    def read_catalog_publication_control(self):
+        return (
+            copy.deepcopy(self.catalog_versions[max(self.catalog_versions)])
+            if self.catalog_versions else None
+        )
+
+    def create_catalog_publication_control_version(self, version, body):
+        if version in self.catalog_versions:
+            raise PhotoControlConflict("lost catalog CAS")
+        if version > 1 and version - 1 not in self.catalog_versions:
+            raise PhotoControlConflict("missing catalog predecessor")
+        self.catalog_versions[version] = copy.deepcopy(body)
 
 
 def candidate(candidate_id="one", blockers=None):
@@ -122,6 +136,7 @@ def test_rejected_set_can_be_replaced_by_a_commented_request():
     assert replacement.state == image_revision.REQUESTED
     assert replacement.version == 5
     assert replacement.request["job_id"] != view.request["job_id"]
+    assert replacement.notification is None
 
 
 def test_comments_and_candidate_sets_are_bounded():

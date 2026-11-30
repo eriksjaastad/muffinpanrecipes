@@ -26,7 +26,7 @@ from backend.publishing.episode_renderer import (
 )
 from backend.publishing.static_renderer import render_home, render_recipes_index
 from backend.storage import storage
-from backend.utils import image_revision
+from backend.utils import catalog_publication, image_revision
 
 
 @contextmanager
@@ -178,7 +178,13 @@ def _write_bundle(
     return proof
 
 
-def _publish_locked(recipe_slug: str, *, actor: str, store=storage) -> image_revision.RevisionView:
+def _publish_locked(
+    recipe_slug: str,
+    *,
+    actor: str,
+    publication_claim: catalog_publication.Claim,
+    store=storage,
+) -> image_revision.RevisionView:
     catalog, _ = _catalog(store)
     row_index, current_row = _row(catalog, recipe_slug)
     view = image_revision.read_view(store, recipe_slug)
@@ -208,6 +214,8 @@ def _publish_locked(recipe_slug: str, *, actor: str, store=storage) -> image_rev
 
     publication = view.publication or {}
     selected = image_revision.selected_candidate(view)
+    if not store.image_exists(selected["path"]):
+        raise RuntimeError("approved candidate PNG is no longer available")
     expected_images = {publication["previous_hero_url"], publication["target_catalog_url"]}
     if current_row.get("image") not in expected_images:
         raise RuntimeError("catalog hero changed outside this checkpointed publication")
@@ -239,6 +247,7 @@ def _publish_locked(recipe_slug: str, *, actor: str, store=storage) -> image_rev
         episode_id=view.request["episode_id"],
         episode=episode,
     )
+    catalog_publication.complete(store, publication_claim)
     return image_revision.mark_published(
         store, recipe_slug, expected_job_id=view.request["job_id"], proof=proof,
     )
@@ -246,10 +255,22 @@ def _publish_locked(recipe_slug: str, *, actor: str, store=storage) -> image_rev
 
 def publish(recipe_slug: str, *, actor: str, store=storage) -> image_revision.RevisionView:
     with _publication_lock():
-        return _publish_locked(recipe_slug, actor=actor, store=store)
+        view = image_revision.read_view(store, recipe_slug)
+        operation = catalog_publication.claim(
+            store, f"historical:{view.request['job_id']}:publish",
+        )
+        return _publish_locked(
+            recipe_slug, actor=actor, publication_claim=operation, store=store,
+        )
 
 
-def _rollback_locked(recipe_slug: str, *, actor: str, store=storage) -> image_revision.RevisionView:
+def _rollback_locked(
+    recipe_slug: str,
+    *,
+    actor: str,
+    publication_claim: catalog_publication.Claim,
+    store=storage,
+) -> image_revision.RevisionView:
     catalog, _ = _catalog(store)
     row_index, current_row = _row(catalog, recipe_slug)
     view = image_revision.read_view(store, recipe_slug)
@@ -298,6 +319,7 @@ def _rollback_locked(recipe_slug: str, *, actor: str, store=storage) -> image_re
         episode_id=view.request["episode_id"],
         episode=episode,
     )
+    catalog_publication.complete(store, publication_claim)
     return image_revision.mark_rolled_back(
         store, recipe_slug, expected_job_id=view.request["job_id"], proof=proof,
     )
@@ -305,7 +327,13 @@ def _rollback_locked(recipe_slug: str, *, actor: str, store=storage) -> image_re
 
 def rollback(recipe_slug: str, *, actor: str, store=storage) -> image_revision.RevisionView:
     with _publication_lock():
-        return _rollback_locked(recipe_slug, actor=actor, store=store)
+        view = image_revision.read_view(store, recipe_slug)
+        operation = catalog_publication.claim(
+            store, f"historical:{view.request['job_id']}:rollback",
+        )
+        return _rollback_locked(
+            recipe_slug, actor=actor, publication_claim=operation, store=store,
+        )
 
 
 def next_action(store=storage) -> dict[str, str] | None:
