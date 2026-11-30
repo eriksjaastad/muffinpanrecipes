@@ -124,8 +124,8 @@ def test_seed_publication_and_rollback_update_every_public_surface():
 
     published = publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
     assert published.state == image_revision.PUBLISHED
-    assert current_row(store)["image"].endswith("/one.webp")
-    assert "images/one.webp" in store.pages[f"pages/recipes/{SLUG}/index.html"]
+    assert current_row(store)["image"].endswith("/one.png")
+    assert "images/one.png" in store.pages[f"pages/recipes/{SLUG}/index.html"]
     assert "pages/index.html" in store.pages
     assert "pages/recipes/index.html" in store.pages
     assert published.publication["job_id"] == approved.request["job_id"]
@@ -158,6 +158,38 @@ def test_interrupted_publication_is_checkpointed_and_resumable():
 
     completed = publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
     assert completed.state == image_revision.PUBLISHED
+
+
+def test_publication_resume_preserves_unrelated_catalog_edits():
+    store = FailOnceStore()
+    approve(store)
+    with pytest.raises(OSError, match="simulated"):
+        publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+
+    catalog = json.loads(store.pages["pages/recipes.json"])
+    catalog["recipes"][0]["description"] = "An editor improved this after the checkpoint."
+    store.pages["pages/recipes.json"] = json.dumps(catalog)
+
+    publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    assert current_row(store)["description"] == "An editor improved this after the checkpoint."
+    assert current_row(store)["image"].endswith("/one.png")
+
+
+def test_rollback_changes_only_image_fields_and_preserves_later_edits():
+    store = PublicationStore()
+    approve(store)
+    publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+
+    catalog = json.loads(store.pages["pages/recipes.json"])
+    catalog["recipes"][0]["title"] = "A Better Blueberry Muffin Title"
+    store.pages["pages/recipes.json"] = json.dumps(catalog)
+
+    publish_image_revision.rollback(SLUG, actor="saga-mini", store=store)
+    restored = current_row(store)
+    assert restored["title"] == "A Better Blueberry Muffin Title"
+    assert restored["image"] == OLD
+    assert restored["image_width"] == 1200
+    assert restored["image_height"] == 675
 
 
 def test_publication_refuses_catalog_drift_after_approval():

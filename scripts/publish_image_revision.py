@@ -17,7 +17,6 @@ from typing import Any
 from backend.publishing.episode_renderer import (
     _catalog_image_key,
     _to_local_image_url,
-    _to_webp_url,
     render_episode_page,
     render_seed_recipe_page,
 )
@@ -160,7 +159,10 @@ def publish(recipe_slug: str, *, actor: str, store=storage) -> image_revision.Re
     view = image_revision.read_view(store, recipe_slug)
     if view.state == image_revision.APPROVED:
         selected = image_revision.selected_candidate(view)
-        target_catalog_url = _to_webp_url(_to_local_image_url(selected["url"]))
+        # Candidate ingestion guarantees the canonical PNG. WebP siblings are
+        # intentionally best-effort, so they must never become the live source
+        # of truth unless their existence is separately proven.
+        target_catalog_url = _to_local_image_url(selected["url"])
         episode = _load_episode(store, view.request["episode_id"])
         previous_episode_hero = (
             str(episode.get("hero_image_url") or "") if episode is not None else None
@@ -182,7 +184,9 @@ def publish(recipe_slug: str, *, actor: str, store=storage) -> image_revision.Re
     expected_images = {publication["previous_hero_url"], publication["target_catalog_url"]}
     if current_row.get("image") not in expected_images:
         raise RuntimeError("catalog hero changed outside this checkpointed publication")
-    replacement = copy.deepcopy(publication["previous_catalog_entry"])
+    # Preserve unrelated catalog edits made after the image checkpoint. Only
+    # the versioned hero fields belong to this operation.
+    replacement = copy.deepcopy(current_row)
     replacement.update({
         "image": publication["target_catalog_url"],
         "image_width": selected["width"],
@@ -228,7 +232,16 @@ def rollback(recipe_slug: str, *, actor: str, store=storage) -> image_revision.R
         publication["target_catalog_url"], publication["previous_hero_url"],
     }:
         raise RuntimeError("catalog hero changed outside this checkpointed rollback")
-    replacement = copy.deepcopy(publication["previous_catalog_entry"])
+    # Roll back only the image fields. Later editorial changes to title,
+    # description, ingredients, or other metadata must survive.
+    replacement = copy.deepcopy(current_row)
+    previous = publication["previous_catalog_entry"]
+    replacement["image"] = publication["previous_hero_url"]
+    for field in ("image_width", "image_height"):
+        if field in previous:
+            replacement[field] = previous[field]
+        else:
+            replacement.pop(field, None)
     episode = _load_episode(store, view.request["episode_id"])
     if episode is not None:
         current_episode_hero = str(episode.get("hero_image_url") or "")

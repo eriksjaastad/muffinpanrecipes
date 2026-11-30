@@ -173,6 +173,8 @@ def test_published_recipe_image_page_queues_versioned_request_without_changing_c
         saved = store.read_image_revision_control("classic-blueberry-muffins")
         assert saved["request"]["comments"] == "Keep every muffin seated inside a deep well."
         assert saved["request"]["current_hero_url"] == "/blob-images/old/hero.webp"
+        assert saved["request"]["requested_by"].startswith("editor-")
+        assert "erik@example.com" not in json.dumps(saved)
     finally:
         client._storage_patcher.stop()  # type: ignore[attr-defined]
 

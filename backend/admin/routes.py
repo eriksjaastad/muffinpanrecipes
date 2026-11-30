@@ -553,7 +553,7 @@ def create_routes(app: FastAPI):
                 episode_id=recipe["episode_id"] or f"seed-{recipe_slug}",
                 current_hero_url=recipe["image"],
                 comments=request_data.comments,
-                requested_by=str(user.get("email") or user.get("sub") or "unknown"),
+                requested_by=str(_decision_actor(user).get("decided_by_id") or "site-editor"),
             )
         except image_revision.ImageRevisionError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
@@ -608,7 +608,7 @@ def create_routes(app: FastAPI):
                 action=request_data.action,
                 candidate_id=request_data.candidate_id,
                 comments=request_data.comments,
-                actor=str(user.get("email") or user.get("sub") or "unknown"),
+                actor=str(_decision_actor(user).get("decided_by_id") or "site-editor"),
             )
         except image_revision.ImageRevisionError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
@@ -637,7 +637,7 @@ def create_routes(app: FastAPI):
             view = image_revision.begin_rollback(
                 _cloud_storage(),
                 recipe_slug,
-                actor=str(user.get("email") or user.get("sub") or "unknown"),
+                actor=str(_decision_actor(user).get("decided_by_id") or "site-editor"),
                 current_hero_url=str(recipe.get("image") or ""),
             )
         except image_revision.ImageRevisionError as exc:
