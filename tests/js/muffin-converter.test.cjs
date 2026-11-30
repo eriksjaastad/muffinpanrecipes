@@ -3,10 +3,32 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   defaultPortionCups,
+  formatCupAmount,
+  parseCupAmount,
   planMuffinPortions,
   PAN_CAPACITIES,
   SOURCE_PAN_CAPACITIES,
 } = require('../../src/assets/muffin-converter.js');
+
+test('kitchen fractions parse and render without exposing calculator decimals', () => {
+  assert.equal(parseCupAmount('1/3'), 1 / 3);
+  assert.equal(parseCupAmount('1 1/2'), 1.5);
+  assert.equal(parseCupAmount('0.4'), 0.4);
+  assert.ok(Number.isNaN(parseCupAmount('one third')));
+  assert.equal(formatCupAmount(1 / 3), '⅓ cup');
+  assert.equal(formatCupAmount(0.5), '½ cup');
+  assert.equal(formatCupAmount(1), '1 cup');
+  assert.equal(formatCupAmount(1.0001), '1.0001 cups');
+  assert.equal(formatCupAmount(14.5), '14 ½ cups');
+  assert.equal(formatCupAmount(0.1), '0.1 cup');
+  assert.equal(formatCupAmount(0.3333), '0.3333 cup');
+  assert.equal(formatCupAmount(0.3334), '0.3334 cup');
+  assert.equal(formatCupAmount(0.123456), 'about 0.1235 cup');
+});
+
+test('standard quick-bread defaults use the visible kitchen fraction', () => {
+  assert.equal(defaultPortionCups('quickBread', 'standard', 0.5), 1 / 3);
+});
 
 const DEFAULT_INPUT = {
   family: 'quickBread',
@@ -107,6 +129,17 @@ test('preset capacities and evidence-backed quick-bread portions stay distinct',
   assert.equal(SOURCE_PAN_CAPACITIES.rectangle913, 14.5);
 });
 
+test('visible one-third default is the exact calculation operand', () => {
+  const result = planMuffinPortions({
+    ...DEFAULT_INPUT,
+    mixtureCups: 33.33,
+    portionCups: defaultPortionCups('quickBread', 'standard', 0.5),
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.completePortions, 99);
+  assert.ok(Math.abs(result.remainderCups - 0.33) < 1e-10);
+});
+
 test('meat guidance uses thermometer endpoints and only supported first-check formats', () => {
   const standardBeef = planMuffinPortions({
     ...DEFAULT_INPUT,
@@ -161,7 +194,7 @@ test('quick-bread schedules stop at standard wells and retain chemistry and done
     portionCups: 0.078125,
   });
   assert.equal(mini.guidance.firstCheck, null);
-  assert.match(mini.guidance.noTime, /standard wells only/);
+  assert.match(mini.guidance.noTime, /standard muffin cups only/);
 });
 
 test('generic mixture gets portion math without an invented cooking time', () => {

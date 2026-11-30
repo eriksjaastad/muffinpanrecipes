@@ -89,7 +89,45 @@ def test_default_measured_plan_reports_complete_portions_trays_and_remainder(
     expect(page.locator("#full-trays")).to_have_text("1")
     expect(page.locator("#partial-tray")).to_have_text("None")
     expect(page.locator("#remainder")).to_have_text("0 cups")
-    expect(page.locator("#portion-result")).to_have_text("0.333 cups per well")
+    expect(page.locator("#portion-cups")).to_have_value("1/3")
+    expect(page.locator("#portion-result")).to_have_text("⅓ cup")
+
+
+def test_visible_fraction_is_the_value_used_for_batch_math(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#mixture-cups").fill("33.33")
+    expect(page.locator("#portion-cups")).to_have_value("1/3")
+    _submit(page)
+
+    expect(page.locator("#complete-portions")).to_have_text("99")
+    expect(page.locator("#remainder")).to_have_text("0.33 cup")
+    expect(page.locator("#portion-result")).to_have_text("⅓ cup")
+
+
+@pytest.mark.parametrize(
+    ("entered_portion", "expected_portions", "expected_remainder"),
+    [
+        ("0.3333", "100", "0 cups"),
+        ("0.3334", "99", "0.3234 cup"),
+    ],
+)
+def test_nearby_decimals_remain_visible_as_decimals_and_keep_their_own_math(
+    page: Page,
+    converter_url: str,
+    entered_portion: str,
+    expected_portions: str,
+    expected_remainder: str,
+) -> None:
+    _open(page, converter_url)
+    page.locator("#mixture-cups").fill("33.33")
+    page.locator("#portion-cups").fill(entered_portion)
+    _submit(page)
+
+    expect(page.locator("#complete-portions")).to_have_text(expected_portions)
+    expect(page.locator("#remainder")).to_have_text(expected_remainder)
+    expect(page.locator("#portion-result")).to_have_text(f"{entered_portion} cup")
 
 
 def test_recipe_pan_mode_labels_capacity_times_fill_as_an_estimate(
@@ -122,11 +160,30 @@ def test_custom_measured_well_and_cavity_count_drive_partial_tray_math(
 
     expect(page.locator("#complete-portions")).to_have_text("13")
     expect(page.locator("#full-trays")).to_have_text("1")
-    expect(page.locator("#partial-tray")).to_have_text("5 wells in the final pan load")
-    expect(page.locator("#remainder")).to_have_text("0.1 cups")
-    expect(page.locator("#capacity-result")).to_have_text(
-        "0.4 cups nominal brim capacity"
+    expect(page.locator("#partial-tray")).to_have_text(
+        "5 muffin cups in the final pan load"
     )
+    expect(page.locator("#remainder")).to_have_text("0.1 cup")
+    expect(page.locator("#capacity-result")).to_have_text(
+        "0.4 cup nominal brim capacity"
+    )
+
+
+def test_custom_meat_pan_default_keeps_its_exact_decimal_capacity(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#recipe-family").select_option("meat")
+    page.locator("#meat-type").select_option("noPoultry")
+    page.locator("#pan-preset").select_option("custom")
+    page.locator("#pan-capacity").fill("0.3333")
+
+    expect(page.locator("#portion-cups")).to_have_value("0.3333")
+    _submit(page)
+
+    expect(page.locator("#converter-error")).to_have_text("")
+    expect(page.locator("#converter-results")).to_be_visible()
+    expect(page.locator("#portion-result")).to_have_text("0.3333 cup")
 
 
 def test_custom_well_capacity_refreshes_the_family_default_portion(
@@ -179,7 +236,7 @@ def test_quick_bread_nonstandard_pan_does_not_extrapolate_time(
     _submit(page)
 
     expect(page.locator("#first-check")).to_contain_text(
-        "reviewed schedules support standard wells only"
+        "reviewed schedules support standard muffin cups only"
     )
     expect(page.locator("#endpoint")).to_contain_text("few moist crumbs")
     expect(page.locator("#guidance-caveat")).to_contain_text(
@@ -210,7 +267,7 @@ def test_portion_cannot_exceed_measured_well_capacity(
     _submit(page)
 
     expect(page.locator("#converter-error")).to_have_text(
-        "Portion per well must be at least 0.001 cup and no more than the well’s brim capacity."
+        "Amount in each muffin cup must be at least 0.001 cup and no more than the cup’s brim capacity."
     )
     expect(page.locator("#portion-cups")).to_have_attribute("aria-invalid", "true")
     expect(page.locator("#converter-results")).to_be_hidden()
