@@ -1,0 +1,182 @@
+from __future__ import annotations
+
+import copy
+import json
+
+import pytest
+
+from backend.utils import image_revision
+from scripts import publish_image_revision
+from tests.test_historical_image_revision import Store, candidate
+
+
+SLUG = "classic-blueberry-muffins"
+OLD = "/blob-images/old/hero.webp"
+
+
+def catalog_row(*, episode_id: str = "") -> dict:
+    return {
+        "slug": SLUG,
+        "title": "Classic Blueberry Muffins",
+        "episode_id": episode_id,
+        "recipe_id": "blueberry",
+        "category": "Sweet",
+        "cuisine": "American",
+        "image": OLD,
+        "image_width": 1200,
+        "image_height": 675,
+        "description": "A plain blueberry muffin.",
+        "prep": "15 mins",
+        "cook": "20 mins",
+        "yield": "12 servings",
+        "ingredients": ["1 cup blueberries", "2 cups flour"],
+        "instructions": ["Mix the batter.", "Bake until done."],
+    }
+
+
+class PublicationStore(Store):
+    def __init__(self, *, episode_id: str = ""):
+        super().__init__()
+        self.pages = {
+            "pages/recipes.json": json.dumps({"recipes": [catalog_row(episode_id=episode_id)]}),
+        }
+        self.episodes = {}
+        if episode_id:
+            self.episodes[episode_id] = {
+                "episode_id": episode_id,
+                "concept": "Classic Blueberry Muffins",
+                "recipe_id": "blueberry",
+                "hero_image_url": "https://blob.example/images/old.png",
+                "image_urls": ["https://blob.example/images/old.png"],
+                "stages": {
+                    "monday": {"status": "complete", "recipe_data": {
+                        "title": "Classic Blueberry Muffins",
+                        "description": "A plain blueberry muffin.",
+                        "category": "Sweet",
+                        "cuisine": "American",
+                        "prep_time": 15,
+                        "cook_time": 20,
+                        "servings": 12,
+                        "ingredients": ["1 cup blueberries", "2 cups flour"],
+                        "instructions": ["Mix the batter.", "Bake until done."],
+                    }},
+                    "sunday": {"status": "complete"},
+                },
+            }
+
+    def load_page(self, path):
+        return self.pages.get(path)
+
+    def save_page(self, path, body):
+        self.pages[path] = body
+        return f"/{path}"
+
+    def load_episode_verified(self, episode_id):
+        return copy.deepcopy(self.episodes.get(episode_id))
+
+    def load_episode_strict(self, episode_id):
+        return copy.deepcopy(self.episodes.get(episode_id))
+
+    def save_episode(self, episode_id, body):
+        self.episodes[episode_id] = copy.deepcopy(body)
+
+
+class FailOnceStore(PublicationStore):
+    def __init__(self):
+        super().__init__()
+        self.failed = False
+
+    def save_page(self, path, body):
+        if path.endswith(f"recipes/{SLUG}/index.html") and not self.failed:
+            self.failed = True
+            raise OSError("simulated page write interruption")
+        return super().save_page(path, body)
+
+
+def approve(store: PublicationStore, *, episode_id: str = ""):
+    view = image_revision.request_revision(
+        store,
+        recipe_slug=SLUG,
+        recipe_title="Classic Blueberry Muffins",
+        episode_id=episode_id or f"seed-{SLUG}",
+        current_hero_url=OLD,
+        comments="Use a real deep muffin pan.",
+        requested_by="erik@example.com",
+    )
+    image_revision.claim_generation(
+        store, SLUG, worker_id="saga-mini", expected_job_id=view.request["job_id"],
+    )
+    image_revision.record_candidates(
+        store, SLUG, [candidate()], expected_job_id=view.request["job_id"],
+    )
+    return image_revision.decide(
+        store, SLUG, action="select", candidate_id="one", actor="erik@example.com",
+    )
+
+
+def current_row(store: PublicationStore) -> dict:
+    return json.loads(store.pages["pages/recipes.json"])["recipes"][0]
+
+
+def test_seed_publication_and_rollback_update_every_public_surface():
+    store = PublicationStore()
+    approved = approve(store)
+
+    published = publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    assert published.state == image_revision.PUBLISHED
+    assert current_row(store)["image"].endswith("/one.webp")
+    assert "images/one.webp" in store.pages[f"pages/recipes/{SLUG}/index.html"]
+    assert "pages/index.html" in store.pages
+    assert "pages/recipes/index.html" in store.pages
+    assert published.publication["job_id"] == approved.request["job_id"]
+
+    rolled_back = publish_image_revision.rollback(SLUG, actor="saga-mini", store=store)
+    assert rolled_back.state == image_revision.ROLLED_BACK
+    assert current_row(store)["image"] == OLD
+    assert OLD in store.pages[f"pages/recipes/{SLUG}/index.html"]
+
+
+def test_episode_publication_pins_candidate_and_rollback_restores_old_pin():
+    episode_id = "2026-W31"
+    store = PublicationStore(episode_id=episode_id)
+    approve(store, episode_id=episode_id)
+
+    publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    assert store.episodes[episode_id]["hero_image_url"].endswith("/one.png")
+
+    publish_image_revision.rollback(SLUG, actor="saga-mini", store=store)
+    assert store.episodes[episode_id]["hero_image_url"] == "https://blob.example/images/old.png"
+
+
+def test_interrupted_publication_is_checkpointed_and_resumable():
+    store = FailOnceStore()
+    approve(store)
+    with pytest.raises(OSError, match="simulated"):
+        publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    assert image_revision.read_view(store, SLUG).state == image_revision.PUBLISHING
+    assert current_row(store)["image"].endswith("/one.webp")
+
+    completed = publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    assert completed.state == image_revision.PUBLISHED
+
+
+def test_publication_refuses_catalog_drift_after_approval():
+    store = PublicationStore()
+    approve(store)
+    drifted = catalog_row()
+    drifted["image"] = "/blob-images/someone-else/hero.webp"
+    store.pages["pages/recipes.json"] = json.dumps({"recipes": [drifted]})
+
+    with pytest.raises(image_revision.ImageRevisionConflict, match="changed"):
+        publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+
+
+def test_next_action_only_returns_human_approved_or_resumable_work():
+    store = PublicationStore()
+    assert publish_image_revision.next_action(store) is None
+    approve(store)
+    assert publish_image_revision.next_action(store) == {
+        "action": "publish", "recipe_slug": SLUG,
+    }
+    publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    assert publish_image_revision.next_action(store) is None

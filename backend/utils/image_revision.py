@@ -26,9 +26,14 @@ APPROVED = "approved"
 REJECTED = "rejected"
 PUBLISHING = "publishing"
 PUBLISHED = "published"
+ROLLING_BACK = "rolling_back"
+ROLLED_BACK = "rolled_back"
 FAILED = "failed"
-STATES = {REQUESTED, GENERATING, READY, APPROVED, REJECTED, PUBLISHING, PUBLISHED, FAILED}
-BUSY = {GENERATING, PUBLISHING}
+STATES = {
+    REQUESTED, GENERATING, READY, APPROVED, REJECTED, PUBLISHING,
+    PUBLISHED, ROLLING_BACK, ROLLED_BACK, FAILED,
+}
+BUSY = {GENERATING, PUBLISHING, ROLLING_BACK}
 MAX_COMMENTS = 2_000
 MAX_CANDIDATES = 4
 
@@ -133,10 +138,14 @@ def _view(slug: str, body: dict[str, Any] | None) -> RevisionView:
     if len(ids) != len(set(ids)):
         raise PhotoControlUnavailable(f"image revision candidates for {slug!r} are duplicated")
     state = body["state"]
-    if state in {READY, APPROVED, REJECTED, PUBLISHING, PUBLISHED} and not candidates:
+    if state in {
+        READY, APPROVED, REJECTED, PUBLISHING, PUBLISHED, ROLLING_BACK, ROLLED_BACK,
+    } and not candidates:
         raise PhotoControlUnavailable(f"image revision state {state!r} has no candidates")
     decision = body.get("decision")
-    if state in {APPROVED, REJECTED, PUBLISHING, PUBLISHED} and not isinstance(decision, dict):
+    if state in {
+        APPROVED, REJECTED, PUBLISHING, PUBLISHED, ROLLING_BACK, ROLLED_BACK,
+    } and not isinstance(decision, dict):
         raise PhotoControlUnavailable(f"image revision state {state!r} has no decision")
     if isinstance(decision, dict) and decision.get("action") == "select":
         selected = next((item for item in candidates if item["candidate_id"] == decision.get("candidate_id")), None)
@@ -276,6 +285,149 @@ def decide(store, recipe_slug: str, *, action: str, actor: str,
         "decided_at": _now(),
     }
     return _append(store, view, state=state, event=f"revision_{state}", decision=decision)
+
+
+def selected_candidate(view: RevisionView) -> dict[str, Any]:
+    """Return the approved candidate or fail closed on a malformed decision."""
+    candidate_id = (view.decision or {}).get("candidate_id")
+    selected = next(
+        (candidate for candidate in view.candidates if candidate["candidate_id"] == candidate_id),
+        None,
+    )
+    if selected is None or selected["blockers"]:
+        raise ImageRevisionError("image revision has no approved passing candidate")
+    return copy.deepcopy(selected)
+
+
+def begin_publication(
+    store,
+    recipe_slug: str,
+    *,
+    actor: str,
+    current_hero_url: str,
+    target_catalog_url: str,
+    previous_episode_hero_url: str | None,
+    previous_catalog_entry: dict[str, Any],
+) -> RevisionView:
+    """Freeze the exact approved write before any mutable recipe source changes.
+
+    The catalog preimage is retained in the append-only control so rollback does
+    not depend on a checked-out repository or on reconstructing old dimensions.
+    """
+    view = read_view(store, recipe_slug)
+    if view.state != APPROVED:
+        raise ImageRevisionError("image revision is not approved for publication")
+    if not _text(actor, limit=320):
+        raise ImageRevisionError("publication actor is required")
+    if current_hero_url != view.request["current_hero_url"]:
+        raise ImageRevisionConflict("the live hero changed after this revision was requested")
+    if not _url(target_catalog_url):
+        raise ImageRevisionError("target catalog URL is invalid")
+    if (
+        not isinstance(previous_catalog_entry, dict)
+        or previous_catalog_entry.get("slug") != recipe_slug
+        or previous_catalog_entry.get("image") != current_hero_url
+    ):
+        raise ImageRevisionError("publication catalog preimage does not match the request")
+    selected = selected_candidate(view)
+    publication = {
+        "job_id": view.request["job_id"],
+        "candidate_id": selected["candidate_id"],
+        "previous_hero_url": current_hero_url,
+        "previous_episode_hero_url": previous_episode_hero_url,
+        "target_hero_url": selected["url"],
+        "target_catalog_url": target_catalog_url,
+        "previous_catalog_entry": copy.deepcopy(previous_catalog_entry),
+        "started_by": actor.strip(),
+        "started_at": _now(),
+    }
+    return _append(
+        store,
+        view,
+        state=PUBLISHING,
+        event="publication_checkpointed",
+        decision=view.decision,
+        publication=publication,
+    )
+
+
+def mark_published(
+    store,
+    recipe_slug: str,
+    *,
+    expected_job_id: str,
+    proof: dict[str, str],
+) -> RevisionView:
+    view = read_view(store, recipe_slug)
+    if view.state != PUBLISHING or (view.publication or {}).get("job_id") != expected_job_id:
+        raise ImageRevisionConflict("image revision publication is no longer current")
+    required = {"catalog_sha256", "recipe_page_sha256"}
+    if not isinstance(proof, dict) or not required.issubset(proof) or not all(
+        _text(proof.get(key), limit=128) for key in required
+    ):
+        raise ImageRevisionError("publication proof is incomplete")
+    publication = {
+        **view.publication,
+        "proof": copy.deepcopy(proof),
+        "published_at": _now(),
+    }
+    return _append(
+        store,
+        view,
+        state=PUBLISHED,
+        event="revision_published",
+        decision=view.decision,
+        publication=publication,
+    )
+
+
+def begin_rollback(store, recipe_slug: str, *, actor: str, current_hero_url: str) -> RevisionView:
+    """Checkpoint an operator-requested rollback of the last publication."""
+    view = read_view(store, recipe_slug)
+    if view.state != PUBLISHED:
+        raise ImageRevisionError("only a published image revision can be rolled back")
+    if not _text(actor, limit=320):
+        raise ImageRevisionError("rollback actor is required")
+    publication = view.publication or {}
+    if current_hero_url != publication.get("target_catalog_url"):
+        raise ImageRevisionConflict("the live hero changed after this revision was published")
+    rollback = {**publication, "rollback_started_by": actor.strip(), "rollback_started_at": _now()}
+    return _append(
+        store,
+        view,
+        state=ROLLING_BACK,
+        event="rollback_checkpointed",
+        decision=view.decision,
+        publication=rollback,
+    )
+
+
+def mark_rolled_back(
+    store,
+    recipe_slug: str,
+    *,
+    expected_job_id: str,
+    proof: dict[str, str],
+) -> RevisionView:
+    view = read_view(store, recipe_slug)
+    if view.state != ROLLING_BACK or (view.publication or {}).get("job_id") != expected_job_id:
+        raise ImageRevisionConflict("image revision rollback is no longer current")
+    required = {"catalog_sha256", "recipe_page_sha256"}
+    if not isinstance(proof, dict) or not required.issubset(proof):
+        raise ImageRevisionError("rollback proof is incomplete")
+    publication = {
+        **view.publication,
+        "rollback_proof": copy.deepcopy(proof),
+        "rolled_back_at": _now(),
+    }
+    return _append(
+        store,
+        view,
+        state=ROLLED_BACK,
+        event="revision_rolled_back",
+        decision=view.decision,
+        publication=publication,
+    )
 
 
 def candidate_sha256(payload: bytes) -> str:

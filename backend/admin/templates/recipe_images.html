@@ -89,6 +89,15 @@
       </div>
       {% endif %}
       {% endif %}
+      {% if revision.state == 'published' %}
+      <div class="mt-5 pt-5 border-t border-slate-200">
+        <p class="text-sm text-slate-700">The approved revision is live. Rollback restores the exact hero and dimensions recorded before publication.</p>
+        <button id="rollback-revision" class="mt-3 px-3 py-2 rounded border border-amber-400 text-amber-900 text-sm hover:bg-amber-50">
+          Restore previous hero
+        </button>
+        <span id="rollback-status" class="ml-3 text-sm text-slate-600" aria-live="polite"></span>
+      </div>
+      {% endif %}
     </section>
   </main>
 
@@ -141,6 +150,22 @@
     });
     const reject = document.getElementById('reject-candidates');
     if (reject) reject.addEventListener('click', () => saveDecision('reject'));
+    const rollback = document.getElementById('rollback-revision');
+    if (rollback) rollback.addEventListener('click', async () => {
+      const output = document.getElementById('rollback-status');
+      rollback.disabled = true;
+      output.textContent = 'Saving rollback request…';
+      try {
+        const response = await fetch('/admin/recipes/{{ recipe.slug }}/images/rollback', {method: 'POST'});
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || 'Rollback request failed');
+        output.textContent = body.message;
+        window.location.reload();
+      } catch (error) {
+        output.textContent = error.message;
+        rollback.disabled = false;
+      }
+    });
   </script>
 </body>
 </html>

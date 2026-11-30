@@ -621,6 +621,38 @@ def create_routes(app: FastAPI):
             else "Candidate set rejected. The live hero is unchanged."
         )
         return {"success": True, "state": view.state, "version": view.version, "message": message}
+
+    @app.post("/admin/recipes/{recipe_slug}/images/rollback")
+    async def rollback_recipe_image_revision(
+        recipe_slug: str,
+        request: Request,
+        user: dict = Depends(require_auth),
+    ):
+        """Queue restoration of the pre-revision hero; the Mini performs the writes."""
+        from backend.utils import image_revision
+
+        _require_same_origin(request)
+        recipe = _published_recipe(recipe_slug)
+        try:
+            view = image_revision.begin_rollback(
+                _cloud_storage(),
+                recipe_slug,
+                actor=str(user.get("email") or user.get("sub") or "unknown"),
+                current_hero_url=str(recipe.get("image") or ""),
+            )
+        except image_revision.ImageRevisionError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        except image_revision.ImageRevisionConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        except Exception as exc:
+            logger.error(f"Image revision rollback failed for {recipe_slug}: {type(exc).__name__}: {exc}")
+            raise HTTPException(status_code=503, detail="Could not confirm the rollback request")
+        return {
+            "success": True,
+            "state": view.state,
+            "version": view.version,
+            "message": "Rollback queued. The Mini will restore the prior live hero.",
+        }
     
     @app.get("/admin/recipes/{recipe_id}")
     async def get_recipe_detail(
