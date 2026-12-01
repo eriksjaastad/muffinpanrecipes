@@ -57,9 +57,9 @@ _HEAD_OPEN = "<head>"
 def ensure_ga4_tag(html: str) -> str:
     """Inject GA4 into legacy stored HTML when explicitly requested.
 
-    New reader pages carry ``GA4_TAG`` at build time.  This compatibility
-    helper remains available for one-off legacy repair scripts, but public
-    reader routes no longer call it, so normal requests never mutate HTML.
+    New reader pages carry ``GA4_TAG`` at build time. Blob pages outlive
+    deployments, so public routes use this compatibility helper until a later
+    publish replaces legacy HTML. Current pages are returned byte-for-byte.
     """
     if not html or GA4_MEASUREMENT_ID in html:
         return html

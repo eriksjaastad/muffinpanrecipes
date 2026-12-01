@@ -25,6 +25,7 @@ from backend.recipe_model import catalog_slug, clean_title, ingredient_text, slu
 from backend.storage import (
     JPEG_FALLBACK_HEIGHT,
     JPEG_FALLBACK_WIDTH,
+    SOCIAL_IMAGE_SIZE,
     SOCIAL_IMAGE_SUFFIX,
     WEBP_VARIANT_WIDTHS,
     _canonical_png_key,
@@ -67,6 +68,12 @@ BLOB_CDN_PREFIX = "https://gtczmjysc51nh8fq.public.blob.vercel-storage.com/image
 SEO_DESCRIPTION_MAX_LENGTH = 155
 _SOCIAL_IMAGE_SAFE_EXTENSIONS = (".png", ".jpg", ".jpeg")
 _GENERATED_IMAGE_DIMENSIONS = (1536, 1536)
+_IMG_TAG = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
+_IMG_SRC = re.compile(r"\bsrc\s*=\s*([\"'])(.*?)\1", re.IGNORECASE)
+_IMG_DIMENSION = re.compile(
+    r"\s+(?:width|height)\s*=\s*(?:[\"][^\"]*[\"]|['][^']*[']|[^\s>]+)",
+    re.IGNORECASE,
+)
 
 
 def _image_dimensions(image_url: str) -> tuple[int, int]:
@@ -78,6 +85,14 @@ def _image_dimensions(image_url: str) -> tuple[int, int]:
     the safe fallback when only a public URL is available to the renderer.
     """
     path = image_url.split("?", 1)[0].split("#", 1)[0]
+    if path.lower().endswith(SOCIAL_IMAGE_SUFFIX):
+        return SOCIAL_IMAGE_SIZE
+    if re.search(r"-\d+w\.jpg$", path, re.IGNORECASE):
+        return JPEG_FALLBACK_WIDTH, JPEG_FALLBACK_HEIGHT
+    webp_variant = re.search(r"-(\d+)w\.webp$", path, re.IGNORECASE)
+    if webp_variant:
+        width = int(webp_variant.group(1))
+        return width, width
     if path.startswith("/assets/"):
         asset_path = Path(__file__).resolve().parents[2] / "src" / path.removeprefix("/")
         if asset_path.is_file():
@@ -102,6 +117,38 @@ def _intrinsic_image_attributes(image_url: str) -> str:
     """Format true pixel dimensions for an ``img`` element."""
     width, height = _image_dimensions(image_url)
     return _format_dimension_attrs(width, height)
+
+
+def ensure_intrinsic_image_dimensions(page_html: str) -> str:
+    """Add true dimensions to images in trusted legacy rendered pages.
+
+    Blob pages outlive renderer deployments. Pages produced before intrinsic
+    dimensions were required still need reserved layout space when served by
+    the live recipe route. Current pages are returned byte-for-byte.
+    """
+
+    def upgrade(tag: re.Match[str]) -> str:
+        value = tag.group(0)
+        if re.search(r"\swidth\s*=", value, re.IGNORECASE) and re.search(
+            r"\sheight\s*=", value, re.IGNORECASE
+        ):
+            return value
+        source = _IMG_SRC.search(value)
+        if source is None:
+            return value
+        image_url = source.group(2)
+        # Width-limited variants preserve their source aspect ratio, which
+        # cannot be reconstructed from the URL alone. Never invent a height.
+        if re.search(r"-\d+w\.(?:webp|jpg)(?:[?#]|$)", image_url, re.IGNORECASE):
+            return value
+        # Replace a lone stale dimension too; a width/height pair must describe
+        # the same source and is derived by the renderer's existing contract.
+        value = _IMG_DIMENSION.sub("", value)
+        dimensions = _intrinsic_image_attributes(image_url)
+        closing = "/>" if value.endswith("/>") else ">"
+        return f"{value[:-len(closing)].rstrip()} {dimensions}{closing}"
+
+    return _IMG_TAG.sub(upgrade, page_html)
 
 
 # storage._encode_jpeg_fallback center-crops every JPEG <img>-fallback

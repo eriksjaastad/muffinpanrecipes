@@ -107,6 +107,72 @@ def test_recipe_page_prefers_blob_over_the_committed_page(monkeypatch):
     assert "blob hero" in client.get(f"/recipes/{slug}").text
 
 
+def test_recipe_page_upgrades_legacy_blob_analytics_and_image_dimensions(monkeypatch):
+    slug = "blob-only-cups"
+    legacy = (
+        "<html><head><title>Legacy</title></head><body>"
+        '<img src="/blob-images/run/hero.png" alt="Hero">'
+        '<img src="/blob-images/run/current.png" width="1536" height="1536">'
+        "</body></html>"
+    )
+    client = _client(monkeypatch, {f"pages/recipes/{slug}/index.html": legacy})
+
+    body = client.get(f"/recipes/{slug}").text
+
+    assert body.count("googletagmanager.com/gtag/js") == 1
+    assert body.count('width="1536" height="1536"') == 2
+
+
+def test_recipe_page_replaces_a_lone_stale_legacy_dimension(monkeypatch):
+    slug = "blob-only-cups"
+    legacy = (
+        '<html><head></head><body><img src="/blob-images/run/hero.png" '
+        'width="99"></body></html>'
+    )
+    client = _client(monkeypatch, {f"pages/recipes/{slug}/index.html": legacy})
+
+    body = client.get(f"/recipes/{slug}").text
+
+    assert 'width="1536" height="1536"' in body
+    assert 'width="99"' not in body
+
+
+def test_recipe_page_does_not_guess_non_square_width_variant_height(monkeypatch):
+    slug = "blob-only-cups"
+    legacy = '<html><head></head><body><img src="/blob-images/run/hero-400w.webp"></body></html>'
+    client = _client(monkeypatch, {f"pages/recipes/{slug}/index.html": legacy})
+
+    body = client.get(f"/recipes/{slug}").text
+
+    assert '<img src="/blob-images/run/hero-400w.webp">' in body
+    assert 'width="400" height="400"' not in body
+
+
+def test_recipe_page_does_not_confuse_data_attributes_for_dimensions(monkeypatch):
+    slug = "blob-only-cups"
+    legacy = (
+        '<html><head></head><body>'
+        '<img src="/blob-images/run/hero.png" data-width="400" data-height="200">'
+        '</body></html>'
+    )
+    client = _client(monkeypatch, {f"pages/recipes/{slug}/index.html": legacy})
+
+    body = client.get(f"/recipes/{slug}").text
+
+    assert 'data-width="400" data-height="200" width="1536" height="1536"' in body
+
+
+def test_recipe_page_replaces_unquoted_lone_dimension(monkeypatch):
+    slug = "blob-only-cups"
+    legacy = '<html><head></head><body><img src="/blob-images/run/hero.png" width=99></body></html>'
+    client = _client(monkeypatch, {f"pages/recipes/{slug}/index.html": legacy})
+
+    body = client.get(f"/recipes/{slug}").text
+
+    assert body.count('width="1536"') == 1
+    assert 'width=99' not in body
+
+
 def test_recipe_page_falls_back_to_the_committed_page_without_blob(monkeypatch):
     slug = "baked-oatmeal-cups"
     client = _client(monkeypatch, {})
