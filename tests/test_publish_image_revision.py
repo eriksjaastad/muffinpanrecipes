@@ -651,7 +651,7 @@ def test_request_time_homepage_makes_no_image_variant_probes(monkeypatch):
         raise AssertionError("request-time homepage probed storage for image variants")
 
     monkeypatch.setattr(episode_renderer, "_variants_available", probe)
-    monkeypatch.setattr(episode_routes, "_load_catalog_recipes", lambda: [catalog_row(), catalog_row()])
+    monkeypatch.setattr(episode_routes, "_load_catalog_recipes", lambda verified: [catalog_row(), catalog_row()])
 
     response = asyncio.run(episode_routes.home_page())
 

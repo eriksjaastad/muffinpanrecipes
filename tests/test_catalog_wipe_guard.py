@@ -13,6 +13,7 @@ Every test here is stubbed: no Blob, no Vercel, no alerts.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -499,8 +500,11 @@ def _errors(caplog) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
 
 
+@contextlib.contextmanager
 def _read_fails():
-    return patch.object(episode_routes.storage, "load_page", side_effect=_BLOB_DOWN)
+    with patch.object(episode_routes.storage, "load_page", side_effect=_BLOB_DOWN), \
+         patch.object(episode_routes.storage, "load_page_verified", side_effect=_BLOB_DOWN):
+        yield
 
 
 class TestReaderRoutesDegradeLoudly:
@@ -559,6 +563,7 @@ class TestReaderRoutesDegradeLoudly:
 
     def test_absent_pages_keep_their_old_behaviour_without_error_logs(self, caplog):
         with patch.object(episode_routes.storage, "load_page", return_value=None), \
+             patch.object(episode_routes.storage, "load_page_verified", return_value=None), \
              patch.object(episode_routes.storage, "load_episode", return_value=None), \
              caplog.at_level(logging.ERROR):
             assert asyncio.run(episode_routes.this_week_page()).status_code == 200

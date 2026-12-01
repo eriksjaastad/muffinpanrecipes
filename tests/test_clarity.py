@@ -96,7 +96,7 @@ def test_reformatted_legacy_clarity_loader_is_not_duplicated() -> None:
 
 
 def test_recipe_not_found_routes_carry_clarity_once(monkeypatch) -> None:
-    monkeypatch.setattr(episode_routes.storage, "load_page", lambda _key: None)
+    monkeypatch.setattr(episode_routes.storage, "load_page_verified", lambda _key: None)
     response = asyncio.run(episode_routes.recipe_page("no-such-recipe"))
     assert response.status_code == 404
     _assert_tag_in_head(bytes(response.body).decode(), "recipe_page")

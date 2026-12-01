@@ -29,8 +29,12 @@ from backend.utils.logging import get_logger
 logger = get_logger(__name__)
 
 
-def _load_page_for_reader(pathname: str, route: str) -> str | None:
+def _load_page_for_reader(pathname: str, route: str, *, verified: bool = False) -> str | None:
     """Reader-route read contract (#7833): degrade, loudly.
+
+    ``verified`` reads the current Blob body (metadata ETag checked, process
+    cache bypassed) instead of ``load_page``'s cached copy. Only the routes
+    that must reflect another runtime's image publish ask for it.
 
     A failed Blob read (PageReadError) is logged at ERROR with the key and
     cause and then treated exactly like an absent page, so the route serves
@@ -40,7 +44,7 @@ def _load_page_for_reader(pathname: str, route: str) -> str | None:
     (publish_recipe_to_catalog) and /sitemap.xml stay fail-closed.
     """
     try:
-        return storage.load_page(pathname)
+        return storage.load_page_verified(pathname) if verified else storage.load_page(pathname)
     # governance: allow-silent SF002: reader-route degradation contract above; logged at ERROR, and None selects the route's pre-#7833 fallback response
     except PageReadError as exc:
         logger.error(
@@ -242,14 +246,14 @@ async def sitemap_xml():
     return Response(content=render_sitemap(recipes), media_type="application/xml")
 
 
-def _load_catalog_recipes() -> list:
+def _load_catalog_recipes(*, verified: bool = False) -> list:
     """Recipe catalog, blob-first with the static seed file as fallback.
 
     Reader contract (#7833): a failed Blob read is logged at ERROR and
     served the static fallback, as an absent catalog is. Corrupt JSON still
     raises (500).
     """
-    raw = _load_page_for_reader("pages/recipes.json", "/recipes")
+    raw = _load_page_for_reader("pages/recipes.json", "/recipes", verified=verified)
     if not raw:
         static = Path(__file__).resolve().parents[2] / "src" / "recipes.json"
         raw = static.read_text() if static.exists() else '{"recipes": []}'
@@ -271,9 +275,11 @@ async def home_page():
     and this route reflects it without a source commit. The committed
     src/index.html is only the fallback for a catalog with no usable rows.
     Same catalog contract as /recipes: a failed Blob read degrades to the
-    committed catalog, unparseable JSON raises.
+    committed catalog, unparseable JSON raises. The catalog is read verified
+    (not from the process page cache) so a warm Lambda never serves a hero
+    that another runtime's image publish has already replaced.
     """
-    recipes = _load_catalog_recipes()
+    recipes = _load_catalog_recipes(verified=True)
     if any(isinstance(r, dict) and r.get("slug") and r.get("title") for r in recipes):
         return HTMLResponse(content=render_home(recipes, probe_variants=False))
     committed = _committed_page("index.html")
@@ -332,11 +338,18 @@ async def recipe_page(slug: str):
     seed recipe is still served from data, as before. A non-seed slug then
     raises (500) instead of the "Recipe not found" 404 it used to get: a 404
     for a live recipe during a Blob blip reads to crawlers as a removal.
+
+    The Blob page is read verified (not from the process page cache) so a
+    warm Lambda never serves a hero another runtime has already replaced.
     """
+    # Validate before any storage or filesystem lookup: the slug becomes a key.
+    if not _RECIPE_SLUG.fullmatch(slug):
+        return _recipe_not_found()
+
     # Try blob (cron-generated recipe pages)
     read_error: PageReadError | None = None
     try:
-        page = storage.load_page(f"pages/recipes/{slug}/index.html")
+        page = storage.load_page_verified(f"pages/recipes/{slug}/index.html")
     except PageReadError as exc:
         logger.error(
             "/recipes/%s: Blob read of pages/recipes/%s/index.html failed: %s",
@@ -349,10 +362,9 @@ async def recipe_page(slug: str):
         return HTMLResponse(content=_ensure_privacy_footer(ensure_clarity_tag(page)))
 
     # Committed page: the safe fallback for a recipe Blob has not published.
-    if _RECIPE_SLUG.fullmatch(slug):
-        committed = _committed_page("recipes", slug, "index.html")
-        if committed is not None:
-            return HTMLResponse(content=committed)
+    committed = _committed_page("recipes", slug, "index.html")
+    if committed is not None:
+        return HTMLResponse(content=committed)
 
     # Seed recipes — rendered from src/seed_recipes.json (single renderer).
     seed = _load_seed_recipes().get(slug)
@@ -364,6 +376,10 @@ async def recipe_page(slug: str):
     if read_error is not None:
         raise read_error
 
+    return _recipe_not_found()
+
+
+def _recipe_not_found() -> HTMLResponse:
     return HTMLResponse(
         content=f"""<!DOCTYPE html>
 <html lang="en">
