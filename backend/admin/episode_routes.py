@@ -275,7 +275,7 @@ async def home_page():
     """
     recipes = _load_catalog_recipes()
     if any(isinstance(r, dict) and r.get("slug") and r.get("title") for r in recipes):
-        return HTMLResponse(content=render_home(recipes))
+        return HTMLResponse(content=render_home(recipes, probe_variants=False))
     committed = _committed_page("index.html")
     if committed is None:
         raise RuntimeError("homepage has no usable catalog and no committed fallback")

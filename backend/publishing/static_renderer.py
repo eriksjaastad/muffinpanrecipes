@@ -306,13 +306,13 @@ def _home_image_dims(recipe: dict) -> tuple[int, int]:
     return dims[0], dims[1]
 
 
-def _home_featured_markup(recipe: dict) -> str:
+def _home_featured_markup(recipe: dict, *, probe_variants: bool = True) -> str:
     width, height = _home_image_dims(recipe)
     title = html.escape(str(recipe.get("title", "")))
     return f"""<a href="/recipes/{html.escape(str(recipe.get("slug", "")))}" class="featured-link">
                     <div class="featured__grid">
                         <div class="featured__image">
-                            <img src="{html.escape(str(recipe.get("image", "")))}"{_srcset_attrs(recipe, "(max-width: 768px) 100vw, 720px")}
+                            <img src="{html.escape(str(recipe.get("image", "")))}"{_srcset_attrs(recipe, "(max-width: 768px) 100vw, 720px", probe_variants=probe_variants)}
                                  width="{width}"
                                  height="{height}"
                                  onerror="handleImageError(this)"
@@ -334,13 +334,13 @@ def _home_featured_markup(recipe: dict) -> str:
                 </a>"""
 
 
-def _home_grid_card(recipe: dict) -> str:
+def _home_grid_card(recipe: dict, *, probe_variants: bool = True) -> str:
     width, height = _home_image_dims(recipe)
     title = html.escape(str(recipe.get("title", "")))
     return f"""            <a href="/recipes/{html.escape(str(recipe.get("slug", "")))}" class="recipe-grid-card">
                 <div class="recipe-grid-card__image">
                     <div class="recipe-grid-card__overlay"></div>
-                    <img src="{html.escape(str(recipe.get("image", "")))}"{_srcset_attrs(recipe, "(max-width: 640px) 100vw, 400px")}
+                    <img src="{html.escape(str(recipe.get("image", "")))}"{_srcset_attrs(recipe, "(max-width: 640px) 100vw, 400px", probe_variants=probe_variants)}
                          width="{width}"
                          height="{height}"
                          onerror="handleImageError(this)"
@@ -353,16 +353,17 @@ def _home_grid_card(recipe: dict) -> str:
             </a>"""
 
 
-def _srcset_attrs(recipe: dict, sizes: str) -> str:
+def _srcset_attrs(recipe: dict, sizes: str, *, probe_variants: bool = True) -> str:
     """srcset/sizes for a catalog image when width variants exist (#6755).
 
     The catalog stores each hero as its .webp sibling; _to_webp_srcset derives
     the PNG, asks storage whether the 400w/800w variants exist and returns a
     single candidate when they do not — in which case no attribute is emitted,
-    so a page never advertises a URL that would 404.
+    so a page never advertises a URL that would 404. With probe_variants=False
+    no storage lookup is made and no srcset is emitted (the plain src is used).
     """
     image = str(recipe.get("image") or "")
-    if not image.lower().endswith(".webp"):
+    if not probe_variants or not image.lower().endswith(".webp"):
         return ""
     srcset = _to_webp_srcset(image)
     if "," not in srcset:
@@ -370,14 +371,18 @@ def _srcset_attrs(recipe: dict, sizes: str) -> str:
     return f' srcset="{html.escape(srcset)}" sizes="{sizes}"'
 
 
-def render_home(recipes: list[dict]) -> str:
-    """Render the homepage with the hero and grid baked in from the catalog."""
+def render_home(recipes: list[dict], *, probe_variants: bool = True) -> str:
+    """Render the homepage with the hero and grid baked in from the catalog.
+
+    probe_variants=False skips the per-image storage variant lookups (a request-
+    time render would otherwise issue one or more HEADs per catalog row).
+    """
     usable = [r for r in recipes if r.get("slug") and r.get("title")]
     featured = usable[0] if usable else None
     grid_items = usable[1:]
 
     featured_markup = (
-        _home_featured_markup(featured)
+        _home_featured_markup(featured, probe_variants=probe_variants)
         if featured
         else (
             '<div class="featured__grid" aria-hidden="true">\n'
@@ -392,7 +397,7 @@ def render_home(recipes: list[dict]) -> str:
             "            "
         )
     )
-    grid_markup = "\n".join(_home_grid_card(recipe) for recipe in grid_items)
+    grid_markup = "\n".join(_home_grid_card(recipe, probe_variants=probe_variants) for recipe in grid_items)
 
     return f"""<!DOCTYPE html>
 <html lang="en">

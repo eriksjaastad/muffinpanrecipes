@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 from datetime import datetime
@@ -643,3 +644,15 @@ def test_unreachable_reader_route_leaves_publication_resumable():
     with pytest.raises(RuntimeError, match="could not be fetched"):
         publish_image_revision.publish(SLUG, actor="saga-mini", store=store, fetch=down)
     assert image_revision.read_view(store, SLUG).state == image_revision.PUBLISHING
+
+
+def test_request_time_homepage_makes_no_image_variant_probes(monkeypatch):
+    def probe(*_args, **_kwargs):
+        raise AssertionError("request-time homepage probed storage for image variants")
+
+    monkeypatch.setattr(episode_renderer, "_variants_available", probe)
+    monkeypatch.setattr(episode_routes, "_load_catalog_recipes", lambda: [catalog_row(), catalog_row()])
+
+    response = asyncio.run(episode_routes.home_page())
+
+    assert response.status_code == 200
