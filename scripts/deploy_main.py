@@ -20,8 +20,8 @@ Staged and production metadata each get at most three retries with 10, 20,
 and 40 second backoff (a bounded ~70 second observation window). After the
 promotion,
 the exact deployment ID and SHA are observed together before the production
-health check and verified once more afterwards. The sole remote build uses the protected
-``vercel deploy --prod --skip-domain --yes`` path against fetched
+health check and verified once more afterwards. The sole remote build uses the
+protected forced-build ``vercel deploy --prod --skip-domain --yes --force`` path against fetched
 ``origin/main``; its health check always precedes Vercel's documented
 no-rebuild Production promotion REST request. Branch
 and work-in-progress commits must use local previews rather than remote Vercel
@@ -365,6 +365,7 @@ def _stage_production(worktree: Path, sha: str) -> dict[str, Any]:
             "--prod",
             "--skip-domain",
             "--yes",
+            "--force",
             "--meta",
             f"{GIT_SHA_META_KEY}={sha}",
             "--meta",
