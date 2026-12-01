@@ -76,6 +76,17 @@ def test_form_exposes_independent_family_pan_capacity_and_count_choices(
     expect(page.locator("#capacity-hint")).to_contain_text("vary by manufacturer")
 
 
+def test_title_uses_requested_two_line_hierarchy(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+
+    lines = page.locator(".converter-title__line")
+    expect(lines).to_have_count(2)
+    expect(lines.nth(0)).to_have_text("Recipe to Muffin Pan")
+    expect(lines.nth(1)).to_have_text("Converter")
+
+
 def test_default_measured_plan_reports_complete_portions_trays_and_remainder(
     page: Page, converter_url: str
 ) -> None:
@@ -231,10 +242,16 @@ def test_quick_bread_nonstandard_pan_does_not_extrapolate_time(
     page: Page, converter_url: str
 ) -> None:
     _open(page, converter_url)
-    page.locator("#pan-preset").select_option("jumbo")
+    page.locator("#pan-preset").select_option("mini")
+    expect(page.locator("#cavity-count-preset")).to_have_value("24")
     expect(page.locator("#quick-bread-fields")).to_be_hidden()
     _submit(page)
 
+    expect(page.locator("#full-trays")).to_have_text("2")
+    expect(page.locator("#partial-tray")).to_have_text(
+        "3 muffin cups in the final pan load"
+    )
+    expect(page.locator("#first-check")).to_contain_text("Baking is required")
     expect(page.locator("#first-check")).to_contain_text(
         "reviewed schedules support standard muffin cups only"
     )
@@ -242,6 +259,27 @@ def test_quick_bread_nonstandard_pan_does_not_extrapolate_time(
     expect(page.locator("#guidance-caveat")).to_contain_text(
         "leavening, sugar, fat, or egg"
     )
+
+
+def test_explicit_pan_count_survives_muffin_cup_size_change(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#cavity-count-preset").select_option("48")
+    page.locator("#pan-preset").select_option("mini")
+
+    expect(page.locator("#cavity-count-preset")).to_have_value("48")
+
+
+def test_mini_default_survives_a_defaultless_custom_pan_detour(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+    page.locator("#pan-preset").select_option("custom")
+    expect(page.locator("#cavity-count-preset")).to_have_value("12")
+    page.locator("#pan-preset").select_option("mini")
+
+    expect(page.locator("#cavity-count-preset")).to_have_value("24")
 
 
 def test_generic_mixture_has_no_invented_cooking_time(

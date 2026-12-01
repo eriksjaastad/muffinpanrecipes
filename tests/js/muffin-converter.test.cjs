@@ -8,6 +8,7 @@ const {
   planMuffinPortions,
   PAN_CAPACITIES,
   SOURCE_PAN_CAPACITIES,
+  DEFAULT_CAVITY_COUNTS,
 } = require('../../src/assets/muffin-converter.js');
 
 test('kitchen fractions parse and render without exposing calculator decimals', () => {
@@ -127,6 +128,13 @@ test('preset capacities and evidence-backed quick-bread portions stay distinct',
   assert.equal(defaultPortionCups('meat', 'standard', 0.5), 0.5);
   assert.equal(defaultPortionCups('generic', 'standard', 0.5), 0.375);
   assert.equal(SOURCE_PAN_CAPACITIES.rectangle913, 14.5);
+  assert.deepEqual(DEFAULT_CAVITY_COUNTS, {
+    mini: 24,
+    standard: 12,
+    jumbo: 6,
+    deep: 6,
+    muffinTop: 6,
+  });
 });
 
 test('visible one-third default is the exact calculation operand', () => {
@@ -194,7 +202,8 @@ test('quick-bread schedules stop at standard wells and retain chemistry and done
     portionCups: 0.078125,
   });
   assert.equal(mini.guidance.firstCheck, null);
-  assert.match(mini.guidance.noTime, /standard muffin cups only/);
+  assert.match(mini.guidance.noTime, /^Baking is required\./);
+  assert.match(mini.guidance.noTime, /reviewed schedules support standard muffin cups only/);
 });
 
 test('generic mixture gets portion math without an invented cooking time', () => {

@@ -45,6 +45,8 @@
         .converter-results th, .converter-results td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--gray-300, #d4d4d8); vertical-align: top; }
         .converter-results th[scope="row"] { width: 38%; font-weight: 600; }
         .converter-caveat { font-size: 0.95rem; border-left: 3px solid var(--terracotta, #b4532a); padding-left: 1rem; }
+        .converter-title { font-size: clamp(2.25rem, 8vw, 3.75rem); line-height: 0.95; }
+        .converter-title__line { display: block; }
     </style>
 </head>
 <body>
@@ -52,7 +54,7 @@
     <main class="site-main">
         <div class="page-head">
             <p class="page-head__eyebrow">A standalone tool</p>
-            <h1 class="page-head__title">Recipe-to-muffin-pan converter</h1>
+            <h1 class="page-head__title converter-title"><span class="converter-title__line">Recipe to Muffin Pan</span><span class="converter-title__line">Converter</span></h1>
             <p class="page-head__sub">Turn a meatloaf, quick bread, or other prepared recipe into portions for the muffin pan you actually own. Choose the muffin-cup size and number of cups separately; the converter never assumes every 12-cup pan is the same.</p>
         </div>
 
