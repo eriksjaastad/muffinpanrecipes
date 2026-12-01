@@ -444,8 +444,14 @@ def test_unreadable_seed_file_raises_instead_of_404ing_seed_recipes(tmp_path) ->
     with patch.object(episode_routes, "_SEED_RECIPES_CACHE", None), \
          patch.object(episode_routes, "__file__", str(fake_module)), \
          patch.object(episode_routes.storage, "load_page", return_value=None):
+        # A committed recipe page is served before seed data is consulted.
+        committed = asyncio.run(episode_routes.recipe_page("classic-blueberry-muffins"))
+        assert committed.status_code == 200
+        assert episode_routes._SEED_RECIPES_CACHE is None
+        # No Blob page and no committed page: seed data is attempted and the
+        # deploy fault propagates instead of becoming a 404.
         with pytest.raises(FileNotFoundError):
-            asyncio.run(episode_routes.recipe_page("classic-blueberry-muffins"))
+            asyncio.run(episode_routes.recipe_page("no-committed-page-cups"))
         # The failure is not cached: the next request retries the load.
         assert episode_routes._SEED_RECIPES_CACHE is None
 

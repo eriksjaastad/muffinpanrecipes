@@ -5,8 +5,12 @@ import json
 from datetime import datetime
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from backend.admin import episode_routes
 from backend.publishing import episode_renderer
+from backend.publishing.static_renderer import SITE_BASE, render_home
 from backend.utils import catalog_publication, image_revision
 from scripts import publish_image_revision
 from tests.test_historical_image_revision import Store, candidate
@@ -36,9 +40,34 @@ def catalog_row(*, episode_id: str = "") -> dict:
     }
 
 
+_LIVE_STORE: list = []
+
+
+class _LiveStorage:
+    """Reader routes read whichever PublicationStore the test built last."""
+
+    def __getattr__(self, name):
+        return getattr(_LIVE_STORE[-1], name)
+
+
+@pytest.fixture(autouse=True)
+def live_reader_routes(monkeypatch):
+    """Serve the publisher's reader-proof fetches through the real reader routes."""
+    monkeypatch.setattr(episode_routes, "storage", _LiveStorage())
+    app = FastAPI()
+    app.include_router(episode_routes.router)
+    client = TestClient(app)
+    monkeypatch.setattr(
+        publish_image_revision,
+        "_fetch_reader",
+        lambda url: client.get(url.removeprefix(SITE_BASE)).text,
+    )
+
+
 class PublicationStore(Store):
     def __init__(self, *, episode_id: str = ""):
         super().__init__()
+        _LIVE_STORE.append(self)
         self.pages = {
             "pages/recipes.json": json.dumps({"recipes": [catalog_row(episode_id=episode_id)]}),
         }
@@ -398,6 +427,7 @@ def test_historical_and_sunday_publishers_share_one_cross_runtime_claim(monkeypa
 
     publish_image_revision._publish_locked(
         SLUG, actor="saga-mini", publication_claim=held, store=store,
+        fetch=publish_image_revision._fetch_reader,
     )
     episode_renderer.publish_recipe_to_catalog(sunday)
     rows = json.loads(store.pages["pages/recipes.json"])["recipes"]
@@ -547,3 +577,69 @@ def test_next_action_only_returns_human_approved_or_resumable_work():
     }
     publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
     assert publish_image_revision.next_action(store) is None
+
+
+def _stale_reader(store, *, stale: str):
+    """A deployment still serving the prior hero on one reader surface."""
+    live = publish_image_revision._fetch_reader
+    old_row = catalog_row()
+
+    def fetch(url: str) -> str:
+        path = url.removeprefix(SITE_BASE).split("?", 1)[0]
+        if stale == "home" and path == "/":
+            return render_home([old_row])
+        if stale == "page" and path == f"/recipes/{SLUG}":
+            return publish_image_revision._render_recipe(old_row, [old_row], None)
+        return live(url)
+
+    return fetch
+
+
+@pytest.mark.parametrize("stale", ["home", "page"])
+def test_publication_stays_resumable_while_a_reader_surface_shows_the_old_hero(stale):
+    store = PublicationStore()
+    approve(store)
+
+    with pytest.raises(RuntimeError, match="does not show the intended hero"):
+        publish_image_revision.publish(
+            SLUG, actor="saga-mini", store=store, fetch=_stale_reader(store, stale=stale),
+        )
+    assert image_revision.read_view(store, SLUG).state == image_revision.PUBLISHING
+
+    completed = publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    assert completed.state == image_revision.PUBLISHED
+
+
+@pytest.mark.parametrize("stale", ["home", "page"])
+def test_rollback_stays_resumable_while_a_reader_surface_shows_the_published_hero(stale):
+    store = PublicationStore()
+    approve(store)
+    publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    published = json.loads(store.pages["pages/recipes.json"])["recipes"][0]
+
+    def stale_fetch(url: str) -> str:
+        path = url.removeprefix(SITE_BASE).split("?", 1)[0]
+        if stale == "home" and path == "/":
+            return render_home([published])
+        if stale == "page" and path == f"/recipes/{SLUG}":
+            return publish_image_revision._render_recipe(published, [published], None)
+        return publish_image_revision._fetch_reader(url)
+
+    with pytest.raises(RuntimeError, match="does not show the intended hero"):
+        publish_image_revision.rollback(SLUG, actor="saga-mini", store=store, fetch=stale_fetch)
+    assert image_revision.read_view(store, SLUG).state == image_revision.ROLLING_BACK
+
+    rolled_back = publish_image_revision.rollback(SLUG, actor="saga-mini", store=store)
+    assert rolled_back.state == image_revision.ROLLED_BACK
+
+
+def test_unreachable_reader_route_leaves_publication_resumable():
+    store = PublicationStore()
+    approve(store)
+
+    def down(url: str) -> str:
+        raise RuntimeError(f"reader route {url} could not be fetched: timed out")
+
+    with pytest.raises(RuntimeError, match="could not be fetched"):
+        publish_image_revision.publish(SLUG, actor="saga-mini", store=store, fetch=down)
+    assert image_revision.read_view(store, SLUG).state == image_revision.PUBLISHING

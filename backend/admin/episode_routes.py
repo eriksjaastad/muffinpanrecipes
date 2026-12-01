@@ -6,20 +6,22 @@ No authentication required — the content is public.
 Routes:
   /this-week           — Serves the current episode page HTML (progressive)
   /api/episodes/teaser — Returns teaser JSON for the main page
+  /                    — Homepage rendered live from the Blob catalog (committed fallback)
   /recipes.json        — Dynamic recipe catalog (blob-first, static fallback)
-  /recipes/{slug}      — Individual recipe pages (blob-first, static fallback)
+  /recipes/{slug}      — Individual recipe pages (blob-first, committed fallback)
 """
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from fastapi import APIRouter, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from backend.publishing.analytics import CLARITY_TAG, GA4_TAG, ensure_clarity_tag
-from backend.publishing.static_renderer import render_recipes_index, render_sitemap
+from backend.publishing.static_renderer import render_home, render_recipes_index, render_sitemap
 from backend.storage import PageReadError, storage
 from backend.utils.episode_integrity import current_episode_id, episode_page_is_due
 from backend.utils.logging import get_logger
@@ -48,6 +50,16 @@ def _load_page_for_reader(pathname: str, route: str) -> str | None:
             exc,
         )
         return None
+
+
+_COMMITTED_SRC = Path(__file__).resolve().parents[2] / "src"
+_RECIPE_SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")
+
+
+def _committed_page(*parts: str) -> str | None:
+    """Read a page committed under src/, the last-known-good reader fallback."""
+    path = _COMMITTED_SRC.joinpath(*parts)
+    return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
 def _ensure_privacy_footer(page_html: str) -> str:
@@ -251,6 +263,26 @@ def _load_catalog_recipes() -> list:
     return data if isinstance(data, list) else data.get("recipes", [])
 
 
+@router.get("/", include_in_schema=False)
+async def home_page():
+    """Serve the homepage, rendered from the live Blob catalog.
+
+    Blob is authoritative: a reshoot or weekly publish updates the catalog,
+    and this route reflects it without a source commit. The committed
+    src/index.html is only the fallback for a catalog with no usable rows.
+    Same catalog contract as /recipes: a failed Blob read degrades to the
+    committed catalog, unparseable JSON raises.
+    """
+    recipes = _load_catalog_recipes()
+    if any(isinstance(r, dict) and r.get("slug") and r.get("title") for r in recipes):
+        return HTMLResponse(content=render_home(recipes))
+    committed = _committed_page("index.html")
+    if committed is None:
+        raise RuntimeError("homepage has no usable catalog and no committed fallback")
+    logger.error("homepage: catalog has no usable recipes, serving committed src/index.html")
+    return HTMLResponse(content=committed)
+
+
 @router.get("/recipes")
 async def recipes_index():
     """Server-rendered, crawlable hub linking to every recipe (internal-linking
@@ -288,31 +320,13 @@ def _load_seed_recipes() -> dict:
     return data
 
 
-@router.get("/src/recipes/{slug}/index.html", include_in_schema=False)
-async def recipe_page_rewritten_path(slug: str):
-    """The Lambda fallback for a recipe page that is not committed yet (#6684).
-
-    vercel.json first tries the committed static file with a ``check: true``
-    rewrite to ``/src/recipes/<slug>/index.html``. When that file does not
-    exist — a week published to Blob after the last deploy — Vercel continues
-    routing with the REWRITTEN path (observed on the 2026-09-05 preview: the
-    unrewritten fallback never matched and requests fell to the static 404).
-    So the fallback route matches this path and the app must answer it here,
-    exactly as it answers /recipes/<slug>.
-    """
-    response = await recipe_page(slug)
-    # Reachable directly from the internet as well, so make sure it is never
-    # indexed as a duplicate of /recipes/<slug> (review finding, 2026-09-05).
-    response.headers["X-Robots-Tag"] = "noindex"
-    return response
-
-
 @router.get("/recipes/{slug}")
 async def recipe_page(slug: str):
     """Serve an individual recipe page.
 
-    Blob first (cron-generated recipes), then the original seed recipes
-    rendered from data through the shared renderer.
+    Blob first (cron-generated and reshot recipes), then the page committed
+    under src/recipes/, then the seed recipes rendered from data through the
+    shared renderer.
 
     Reader contract (#7833): a failed Blob read is logged at ERROR and a
     seed recipe is still served from data, as before. A non-seed slug then
@@ -333,6 +347,12 @@ async def recipe_page(slug: str):
         page, read_error = None, exc
     if page:
         return HTMLResponse(content=_ensure_privacy_footer(ensure_clarity_tag(page)))
+
+    # Committed page: the safe fallback for a recipe Blob has not published.
+    if _RECIPE_SLUG.fullmatch(slug):
+        committed = _committed_page("recipes", slug, "index.html")
+        if committed is not None:
+            return HTMLResponse(content=committed)
 
     # Seed recipes — rendered from src/seed_recipes.json (single renderer).
     seed = _load_seed_recipes().get(slug)

@@ -79,7 +79,15 @@
             "dest": "backend/admin/app.py"
         },
         {
+            "src": "/",
+            "dest": "backend/admin/app.py"
+        },
+        {
             "src": "/recipes/?$",
+            "dest": "backend/admin/app.py"
+        },
+        {
+            "src": "/recipes/([^/]+)$",
             "dest": "backend/admin/app.py"
         },
         {
@@ -96,20 +104,7 @@
             "check": true
         },
         {
-            "src": "/recipes/([^/]+)$",
-            "dest": "/src/recipes/$1/index.html",
-            "check": true
-        },
-        {
             "handle": "filesystem"
-        },
-        {
-            "src": "/recipes/([^/]+)$",
-            "dest": "backend/admin/app.py"
-        },
-        {
-            "src": "^/src/recipes/([^/]+)/index\\.html$",
-            "dest": "backend/admin/app.py"
         },
         {
             "src": "/blob-images/(.*)",
@@ -133,10 +128,6 @@
         {
             "src": "/muffin-converter",
             "dest": "/src/muffin-converter.html"
-        },
-        {
-            "src": "/",
-            "dest": "/src/index.html"
         },
         {
             "src": "/(.*)",

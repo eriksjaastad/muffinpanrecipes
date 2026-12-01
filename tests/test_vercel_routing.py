@@ -13,7 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # never shadow them (see test_lambda_only_reader_routes_precede_filesystem_handling).
 _LAMBDA_ONLY_READER_ROUTES = (
     "/this-week/?$",
+    "/",
     "/recipes/?$",
+    "/recipes/([^/]+)$",
     "/recipes\\.json",
     "/sitemap\\.xml",
 )
@@ -54,26 +56,23 @@ def test_public_routes_are_present_and_ordered() -> None:
         "/auth/(.*)",
         "/health",
         "/this-week/?$",
+        "/",
         "/recipes/?$",
+        "/recipes/([^/]+)$",
         "/recipes\\.json",
         "/sitemap\\.xml",
         "/privacy/?$",
-        "/recipes/([^/]+)$",
         None,  # {"handle": "filesystem"} has no "src" key
-        "/recipes/([^/]+)$",
-        "^/src/recipes/([^/]+)/index\\.html$",  # the rewritten path a check:true miss continues with
         "/blob-images/(.*)",
         "/assets/(.*)",
         "/robots\\.txt",
         "/about",
         "/muffin-converter",
-        "/",
         "/(.*)",
     ]
 
     assert routes[3]["has"] == [{"type": "host", "value": "www.muffinpanrecipes.com"}]
     assert routes[3]["status"] == 301
-    assert routes[-2] == {"src": "/", "dest": "/src/index.html"}
 
 
 def test_indexnow_key_file_route_precedes_www_redirect_next_to_bing() -> None:
@@ -216,50 +215,20 @@ def test_lambda_only_reader_routes_precede_filesystem_handling() -> None:
     )
 
 
-def test_recipe_slug_route_has_static_candidate_and_lambda_fallback() -> None:
-    """`/recipes/<slug>` is served static-first with a lambda fallback (#6684).
+def test_homepage_and_recipe_pages_are_served_by_the_lambda_before_static_files() -> None:
+    """`/` and `/recipes/<slug>` read Blob first so a published hero is live.
 
-    A published recipe with a committed page at `src/recipes/<slug>/index.html`
-    is served as a true static file (no cold Lambda). A week published to Blob
-    since the last deploy has no committed file yet, so a second, identical
-    `src` after `{"handle": "filesystem"}` falls back to the lambda. The
-    `check: true` on the first entry is what makes the fall-through legal — see
-    docs/DEPLOYMENT.md for the doc citations backing this incantation.
+    A committed static copy used to win these routes, so a reshoot recorded in
+    Blob never reached readers. The committed pages are now the lambda's own
+    fallback (backend/admin/episode_routes.py), not a Vercel route candidate.
     """
     routes = _routes()
-    slug_routes = [route for route in routes if route.get("src") == "/recipes/([^/]+)$"]
-
-    assert len(slug_routes) == 2, (
-        f"expected exactly 2 routes for /recipes/([^/]+)$ (static candidate + "
-        f"lambda fallback), found {len(slug_routes)}"
-    )
-
-    static_candidate, lambda_fallback = slug_routes
-    assert static_candidate["dest"] == "/src/recipes/$1/index.html"
-    assert static_candidate.get("check") is True
-    assert lambda_fallback["dest"] == "backend/admin/app.py"
-    assert "check" not in lambda_fallback
-
     handle_index = next(i for i, route in enumerate(routes) if route.get("handle") == "filesystem")
-    static_index = routes.index(static_candidate)
-    lambda_index = len(routes) - 1 - routes[::-1].index(lambda_fallback)
-    assert static_index < handle_index < lambda_index, (
-        "the static-first candidate must precede {'handle': 'filesystem'}, and "
-        "the lambda fallback must follow it, or a miss can't fall through"
-    )
-
-    # Observed on the 2026-09-05 preview: after a `check: true` miss Vercel keeps
-    # routing against the REWRITTEN path (/src/recipes/<slug>/index.html), so a
-    # fallback keyed on the original path never matched and a week published
-    # to Blob since the last deploy would have hit the static 404. The fallback
-    # must match the rewritten path too, and sit before the catch-all.
-    rewritten_fallback = next(
-        (r for r in routes if r.get("src") == "^/src/recipes/([^/]+)/index\\.html$"), None
-    )
-    assert rewritten_fallback is not None, "missing the rewritten-path lambda fallback"
-    assert rewritten_fallback["dest"] == "backend/admin/app.py"
-    catch_all_index = next(i for i, r in enumerate(routes) if r.get("src") == "/(.*)" and r.get("status") == 404)
-    assert handle_index < routes.index(rewritten_fallback) < catch_all_index
+    for src in ("/", "/recipes/([^/]+)$"):
+        matches = [i for i, route in enumerate(routes) if route.get("src") == src]
+        assert len(matches) == 1 and matches[0] < handle_index, src
+        assert routes[matches[0]] == {"src": src, "dest": "backend/admin/app.py"}
+    assert not any(route.get("dest") == "/src/index.html" for route in routes)
 
 
 def test_about_route_exists() -> None:

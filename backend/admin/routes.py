@@ -174,11 +174,6 @@ def create_routes(app: FastAPI):
         app: FastAPI application instance
     """
     
-    @app.get("/", response_class=HTMLResponse)
-    async def root():
-        """Redirect root to admin dashboard."""
-        return RedirectResponse(url="/admin/")
-    
     # ==================== AUTH ROUTES ====================
     
     @app.get("/auth/login")
