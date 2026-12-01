@@ -1289,9 +1289,7 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
         return None
 
     slug = catalog_slug(episode)
-    operation = catalog_publication.claim(
-        storage, f"sunday:{episode.get('episode_id', '')}:{slug}",
-    )
+    operation_id = f"sunday:{episode.get('episode_id', '')}:{slug}"
 
     # Build the hero image URL using /blob-images/ rewrite. Store the
     # WebP variant in the catalog so the index page loads ~5% of the PNG
@@ -1345,10 +1343,33 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
 
     # The cross-runtime claim serialises writers, but a warm runtime can still
     # retain a pre-claim body in its process cache. Always read the current
-    # metadata/ETag-verified catalog after claiming.
-    catalog_json = storage.load_page_verified("pages/recipes.json")
+    # metadata/ETag-verified catalog after claiming. A same-operation retry
+    # may only finish an earlier claim after authoritative proof that its exact
+    # catalog row already landed; it never acquires concurrent write ownership.
+    try:
+        operation = catalog_publication.claim(storage, operation_id)
+    except catalog_publication.CatalogPublicationConflict as conflict:
+        try:
+            active = catalog_publication.active_claim(storage, operation_id)
+        except catalog_publication.CatalogPublicationConflict:
+            raise conflict from None
+        landed_json = storage.load_page_verified("pages/recipes.json")
+        landed = json.loads(landed_json) if landed_json else None
+        if isinstance(landed, dict) and any(
+            isinstance(entry, dict) and _catalog_duplicate_reason(new_entry, entry)
+            for entry in landed.get("recipes", [])
+        ):
+            catalog_publication.complete(storage, active)
+            return None
+        raise
+    try:
+        catalog_json = storage.load_page_verified("pages/recipes.json")
+    except Exception as exc:
+        catalog_publication.abort(storage, operation, reason=type(exc).__name__)
+        raise
     if catalog_json is None:
         if not storage.prefix:
+            catalog_publication.abort(storage, operation, reason="catalog_absent")
             # Production's first run was 2026-03-15 (#5055). An absent live
             # catalog now means a misrouted read (RUNBOOK INCIDENT 1) or a
             # deleted blob, and src/recipes.json is only the catalog as of the
@@ -1369,10 +1390,12 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
     try:
         catalog = json.loads(catalog_json)
     except json.JSONDecodeError as e:
+        catalog_publication.abort(storage, operation, reason="catalog_invalid_json")
         raise CatalogUnavailableError(
             f"catalog pages/recipes.json is not valid JSON; refusing to overwrite it: {e}"
         ) from e
     if not isinstance(catalog, dict) or not isinstance(catalog.get("recipes"), list):
+        catalog_publication.abort(storage, operation, reason="catalog_invalid_shape")
         raise CatalogUnavailableError(
             "catalog pages/recipes.json is malformed (expected an object with a "
             "'recipes' list); refusing to overwrite it"
@@ -1403,7 +1426,8 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
         # the metadata/ETag-verified reader; if this exact entry landed, finish
         # the claim so the caller cannot accept the body while stranding every
         # later catalog publisher. Any unreadable or mismatched body retains
-        # the claim for same-operation retry.
+        # the claim for age-gated operator release. A later same-operation
+        # retry may complete it only after authoritative proof the row landed.
         try:
             landed_json = storage.load_page_verified("pages/recipes.json")
             landed = json.loads(landed_json) if landed_json else None

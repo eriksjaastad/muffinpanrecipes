@@ -2,8 +2,9 @@
 
 Both Sunday publication and historical-image replacement rewrite the catalog
 as a whole.  The append-only claim prevents either runtime from publishing a
-snapshot read before the other writer's change.  A crashed claim stays visible
-and only the same deterministic operation may resume it.
+snapshot read before the other writer's change. A pre-write failure aborts its
+exact claim. An ambiguous write stays visible until authoritative landed-write
+proof completes it or an operator releases it after the age gate.
 """
 
 from __future__ import annotations
@@ -131,6 +132,43 @@ def release_stale(
         store.create_catalog_publication_control_version(current["version"] + 1, body)
     except PhotoControlConflict as exc:
         raise CatalogPublicationConflict("catalog publication claim changed before release") from exc
+
+
+def active_claim(store, operation_id: str) -> Claim:
+    """Return the exact active claim for landed-write recovery only."""
+    current = _valid(store.read_catalog_publication_control())
+    if (
+        not current
+        or current["state"] != "claimed"
+        or current["operation_id"] != operation_id
+    ):
+        raise CatalogPublicationConflict("catalog publication claim changed before recovery")
+    return Claim(current["version"], operation_id)
+
+
+def abort(store, held: Claim, *, reason: str) -> None:
+    """Release an exact claim when its owner proves no catalog write began."""
+    current = _valid(store.read_catalog_publication_control())
+    if (
+        not current
+        or current["state"] != "claimed"
+        or current["version"] != held.version
+        or current["operation_id"] != held.operation_id
+    ):
+        raise CatalogPublicationConflict("catalog publication claim changed before abort")
+    body = {
+        "control_id": "catalog",
+        "version": held.version + 1,
+        "state": "completed",
+        "operation_id": held.operation_id,
+        "resolution": "aborted_before_write",
+        "reason": str(reason)[:200],
+        "write_id": uuid.uuid4().hex,
+    }
+    try:
+        store.create_catalog_publication_control_version(held.version + 1, body)
+    except PhotoControlConflict as exc:
+        raise CatalogPublicationConflict("catalog publication claim changed before abort") from exc
 
 
 def complete(store, held: Claim) -> None:

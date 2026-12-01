@@ -1467,7 +1467,10 @@ def _publish_sunday_sources(ep: dict) -> None:
 
     catalog_url = publish_recipe_to_catalog(ep)
     if catalog_url is None and not _catalog_contains_episode(ep):
-        raise RuntimeError("Recipe catalog write did not complete")
+        raise RuntimeError(
+            "Recipe catalog write did not complete; if re-fire reports catalog publication "
+            "in progress, follow RUNBOOK stale catalog claim recovery"
+        )
 
     # This is THE reader page: vercel.json routes /recipes/<slug> at the lambda,
     # which serves this stored file. A swallowed failure here would return

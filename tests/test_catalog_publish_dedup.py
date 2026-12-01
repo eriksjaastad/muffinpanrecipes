@@ -176,8 +176,8 @@ def test_ambiguous_catalog_write_completes_claim_when_verified_body_landed():
     complete.assert_called_once_with(episode_renderer.storage, held)
 
 
-def test_sunday_rerun_cannot_overlap_the_same_operation(monkeypatch):
-    """A retry cannot steal the claim while the first same-operation worker may live."""
+def test_sunday_rerun_completes_a_claim_when_the_catalog_body_already_landed(monkeypatch):
+    """A retry may complete an exact landed write but cannot own another write."""
     store = Store()
     saved = {}
 
@@ -188,17 +188,46 @@ def test_sunday_rerun_cannot_overlap_the_same_operation(monkeypatch):
     monkeypatch.setattr(episode_renderer, "storage", store)
     store.load_page_verified = lambda _path: saved.get("body", json.dumps({"recipes": []}))
     store.save_page = save_page
-    def fail_complete(_target, _held):
-        raise catalog_publication.CatalogPublicationConflict("simulated receipt loss")
+    original_complete = catalog_publication.complete
+    calls = 0
 
-    monkeypatch.setattr(catalog_publication, "complete", fail_complete)
+    def fail_first_complete(target, held):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise catalog_publication.CatalogPublicationConflict("simulated receipt loss")
+        original_complete(target, held)
+
+    monkeypatch.setattr(catalog_publication, "complete", fail_first_complete)
     with pytest.raises(catalog_publication.CatalogPublicationConflict, match="receipt loss"):
         episode_renderer.publish_recipe_to_catalog(_episode())
     assert store.read_catalog_publication_control()["state"] == "claimed"
 
-    with pytest.raises(catalog_publication.CatalogPublicationConflict, match="still in progress"):
+    assert episode_renderer.publish_recipe_to_catalog(_episode()) is None
+    assert store.read_catalog_publication_control()["state"] == "completed"
+
+
+def test_prewrite_catalog_read_failure_aborts_the_claim_and_retry_succeeds(monkeypatch):
+    store = Store()
+    monkeypatch.setattr(episode_renderer, "storage", store)
+    reads = iter([OSError("transient metadata failure"), json.dumps({"recipes": []})])
+
+    def load_page_verified(_path):
+        result = next(reads)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    store.load_page_verified = load_page_verified
+    store.save_page = lambda _path, _body: "/pages/recipes.json"
+
+    with pytest.raises(OSError, match="transient metadata failure"):
         episode_renderer.publish_recipe_to_catalog(_episode())
-    assert store.read_catalog_publication_control()["state"] == "claimed"
+    aborted = store.read_catalog_publication_control()
+    assert aborted["state"] == "completed"
+    assert aborted["resolution"] == "aborted_before_write"
+
+    assert episode_renderer.publish_recipe_to_catalog(_episode()) == "/pages/recipes.json"
 
 
 def test_same_operation_cannot_refresh_or_steal_an_active_claim():
