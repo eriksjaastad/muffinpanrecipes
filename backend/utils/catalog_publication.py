@@ -187,6 +187,14 @@ def abort(store, held: Claim, *, reason: str) -> None:
 def complete(store, held: Claim) -> None:
     """Complete exactly the currently held claim."""
     current = _valid(store.read_catalog_publication_control())
+    if (
+        current
+        and current["state"] == "completed"
+        and current["operation_id"] == held.operation_id
+        and current["version"] == held.version + 1
+        and "resolution" not in current
+    ):
+        return
     if not current or current["state"] != "claimed":
         raise CatalogPublicationConflict("catalog publication claim is no longer active")
     if current["version"] != held.version or current["operation_id"] != held.operation_id:

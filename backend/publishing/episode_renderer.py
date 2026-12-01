@@ -1266,6 +1266,12 @@ def _catalog_duplicate_reason(new_entry: dict, existing_entry: dict) -> str | No
     return None
 
 
+def catalog_publication_operation_id(episode: dict) -> str:
+    """Return the single deterministic Sunday whole-catalog operation ID."""
+    episode_id = str(episode.get("episode_id") or "")
+    return f"sunday:{episode_id}:{catalog_slug(episode)}"
+
+
 def publish_recipe_to_catalog(episode: dict) -> str | None:
     """Add the finished recipe to recipes.json and upload to blob.
 
@@ -1289,7 +1295,7 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
         return None
 
     slug = catalog_slug(episode)
-    operation_id = f"sunday:{episode.get('episode_id', '')}:{slug}"
+    operation_id = catalog_publication_operation_id(episode)
 
     # Build the hero image URL using /blob-images/ rewrite. Store the
     # WebP variant in the catalog so the index page loads ~5% of the PNG

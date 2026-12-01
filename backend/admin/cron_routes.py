@@ -1463,7 +1463,10 @@ def _publish_sunday_sources(ep: dict) -> None:
     if regenerate_and_upload(ep, strict=True) is None:
         raise RuntimeError("Episode page write did not complete")
 
-    from backend.publishing.episode_renderer import publish_recipe_to_catalog
+    from backend.publishing.episode_renderer import (
+        catalog_publication_operation_id,
+        publish_recipe_to_catalog,
+    )
     from backend.recipe_model import slugify
 
     catalog_url = publish_recipe_to_catalog(ep)
@@ -1473,10 +1476,7 @@ def _publish_sunday_sources(ep: dict) -> None:
                 "Recipe catalog write did not complete; if re-fire reports catalog publication "
                 "in progress, follow RUNBOOK stale catalog claim recovery"
             )
-        recipe = ep.get("stages", {}).get("monday", {}).get("recipe_data", {})
-        episode_id = str(ep.get("episode_id") or "")
-        recipe_slug = slugify(str(recipe.get("title") or ""))
-        operation_id = f"sunday:{episode_id}:{recipe_slug}"
+        operation_id = catalog_publication_operation_id(ep)
         catalog_publication.complete_if_active(storage, operation_id)
 
     # This is THE reader page: vercel.json routes /recipes/<slug> at the lambda,

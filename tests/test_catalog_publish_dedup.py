@@ -256,6 +256,21 @@ def test_complete_if_active_finishes_only_the_named_current_claim():
     assert store.read_catalog_publication_control()["state"] == "claimed"
 
 
+def test_exact_normal_completion_is_idempotent_but_stale_release_is_not():
+    store = Store()
+    held = catalog_publication.claim(store, "sunday:2026-W20:cups")
+    catalog_publication.complete(store, held)
+    catalog_publication.complete(store, held)
+
+    abandoned = catalog_publication.claim(store, "sunday:2026-W21:cups")
+    claimed_at = datetime.fromisoformat(store.catalog_versions[abandoned.version]["claimed_at"])
+    catalog_publication.release_stale(
+        store, abandoned.operation_id, actor="saga-mini", now=claimed_at + timedelta(hours=1),
+    )
+    with pytest.raises(catalog_publication.CatalogPublicationConflict, match="no longer active"):
+        catalog_publication.complete(store, abandoned)
+
+
 def test_stale_claim_release_is_exact_and_age_gated():
     store = Store()
     catalog_publication.claim(store, "historical:job-1:publish")

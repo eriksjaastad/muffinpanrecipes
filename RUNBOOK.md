@@ -256,8 +256,8 @@ reconciled automatically by the next Sunday run's already-published path.
 ## Stale whole-catalog publication claim
 
 Sunday and the historical image studio share an append-only claim for whole-
-catalog writes. A failure proven to happen before the catalog PUT aborts its
-own exact claim automatically. A retry whose exact catalog row already landed
+catalog writes. A Sunday failure proven to happen before the catalog PUT aborts
+its own exact claim automatically. A retry whose exact catalog row already landed
 completes the old claim without acquiring write ownership.
 
 If the PUT result is ambiguous and the row cannot be proven present, the claim
