@@ -72,7 +72,7 @@ from backend.utils.catalog import (
 )
 from backend.utils.logging import get_logger
 from backend.utils.recipe_copy import generate_intro, recent_openers, recipe_pitch
-from backend.utils import photo_review
+from backend.utils import catalog_publication, photo_review
 from backend.utils.discord import (
     failure_alerts_held,
     notify_copy_advisory,
@@ -1426,7 +1426,7 @@ def _persist_static_deploy_failure(
 
 def _catalog_contains_episode(ep: dict) -> bool:
     """Return whether the authoritative catalog already contains this recipe."""
-    catalog_json = storage.load_page("pages/recipes.json")
+    catalog_json = storage.load_page_verified("pages/recipes.json")
     if not catalog_json or not isinstance(catalog_json, str):
         return False
     try:
@@ -1463,17 +1463,26 @@ def _publish_sunday_sources(ep: dict) -> None:
     if regenerate_and_upload(ep, strict=True) is None:
         raise RuntimeError("Episode page write did not complete")
 
-    from backend.publishing.episode_renderer import publish_recipe_to_catalog
+    from backend.publishing.episode_renderer import (
+        catalog_publication_operation_id,
+        publish_recipe_to_catalog,
+    )
+    from backend.recipe_model import slugify
 
     catalog_url = publish_recipe_to_catalog(ep)
-    if catalog_url is None and not _catalog_contains_episode(ep):
-        raise RuntimeError("Recipe catalog write did not complete")
+    if catalog_url is None:
+        if not _catalog_contains_episode(ep):
+            raise RuntimeError(
+                "Recipe catalog write did not complete; if re-fire reports catalog publication "
+                "in progress, follow RUNBOOK stale catalog claim recovery"
+            )
+        operation_id = catalog_publication_operation_id(ep)
+        catalog_publication.complete_if_active(storage, operation_id)
 
     # This is THE reader page: vercel.json routes /recipes/<slug> at the lambda,
     # which serves this stored file. A swallowed failure here would return
     # {"published": true} while the recipe 404s for every reader, so it raises.
     from backend.publishing.episode_renderer import render_episode_page
-    from backend.recipe_model import slugify
 
     monday = ep.get("stages", {}).get("monday", {})
     recipe_title = monday.get("recipe_data", {}).get("title", "")

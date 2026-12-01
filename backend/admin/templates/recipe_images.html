@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ recipe.title }} Images | Muffin Pan Recipes Admin</title>
+  <link href="/admin/static/tailwind.css" rel="stylesheet">
+  <link href="/admin/static/admin-fonts.css" rel="stylesheet">
+</head>
+<body class="bg-slate-100 min-h-screen">
+  {% set nav_title = "🧁 Recipe images" %}
+  {% set nav_subtitle = recipe.title %}
+  {% include "_nav.html" %}
+
+  <main class="max-w-6xl mx-auto px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+    <section class="bg-white border border-slate-200 rounded-xl p-6">
+      <div class="flex flex-col md:flex-row gap-6">
+        <img src="{{ recipe.image }}" alt="Current hero for {{ recipe.title }}"
+             class="w-full md:w-96 aspect-[3/2] object-cover rounded-lg border border-slate-200">
+        <div class="flex-1">
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Current live hero</p>
+          <h1 class="text-2xl font-bold text-slate-900 mt-1">{{ recipe.title }}</h1>
+          <p class="text-sm text-slate-500 mt-2">/recipes/{{ recipe.slug }}</p>
+          <a href="/recipes/{{ recipe.slug }}" class="inline-block mt-4 text-sm text-blue-700 hover:underline">Open live recipe ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="bg-white border border-slate-200 rounded-xl p-6">
+      <h2 class="text-lg font-semibold text-slate-900">Request a new shoot</h2>
+      {% if revision.state == 'published' %}
+      <p class="text-sm text-amber-800 mt-2">
+        Choose whether to restore the previous hero or keep the current hero before queuing another shoot.
+        This preserves the existing rollback until you explicitly retire it.
+      </p>
+      {% else %}
+      <p class="text-sm text-slate-600 mt-1">
+        Tell Saga exactly what is wrong or what should change. This queues generation on the Mini;
+        it does not replace the live image.
+      </p>
+      <label for="revision-comments" class="block text-sm font-medium text-slate-800 mt-5">Direction</label>
+      <textarea id="revision-comments" maxlength="2000" rows="5"
+        class="mt-2 w-full rounded-lg border border-slate-300 p-3 text-sm"
+        placeholder="Example: Use a deep 12-cup pan. Every muffin must sit inside its well, with only the domed cap above the rim."></textarea>
+      <div class="flex items-center gap-3 mt-4">
+        <button id="request-revision" class="px-4 py-2 rounded bg-slate-900 text-white hover:bg-slate-700">Queue new photos</button>
+        <span id="request-status" class="text-sm text-slate-600" aria-live="polite"></span>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="bg-white border border-slate-200 rounded-xl p-6">
+      <div class="flex items-center justify-between gap-4">
+        <h2 class="text-lg font-semibold text-slate-900">Revision status</h2>
+        <span class="text-sm font-medium text-slate-600">{{ revision.state or 'No request yet' }}</span>
+      </div>
+      {% if revision.request %}
+        <p class="text-sm text-slate-700 mt-3"><strong>Your direction:</strong> {{ revision.request.comments or 'No additional direction.' }}</p>
+        <p class="text-xs text-slate-500 mt-2">Job {{ revision.request.job_id }} · control v{{ revision.version }}</p>
+      {% else %}
+        <p class="text-sm text-slate-600 mt-3">No historical reshoot has been requested for this recipe.</p>
+      {% endif %}
+
+      {% if revision.candidates %}
+      <div class="grid md:grid-cols-2 gap-5 mt-6">
+        {% for candidate in revision.candidates %}
+        <article class="border rounded-lg overflow-hidden {{ 'border-green-300' if candidate.eligible else 'border-red-300' }}">
+          <img src="{{ candidate.display_url }}" alt="Candidate {{ loop.index }}" class="w-full aspect-[3/2] object-cover">
+          <div class="p-4">
+            <p class="font-semibold">Candidate {{ loop.index }}</p>
+            {% if candidate.blockers %}
+              <p class="text-sm text-red-700 mt-2">Blocked: {{ candidate.blockers | join(', ') }}</p>
+            {% else %}
+              <p class="text-sm text-green-700 mt-2">No correctness blockers were recorded during inspection. Your approval is still required.</p>
+              {% if revision.state == 'ready' %}
+              <button data-candidate="{{ candidate.candidate_id }}"
+                class="approve-candidate mt-3 px-3 py-2 rounded bg-green-700 text-white text-sm hover:bg-green-600">
+                Approve this candidate
+              </button>
+              {% endif %}
+            {% endif %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% if revision.state == 'ready' %}
+      <div class="mt-5 pt-5 border-t border-slate-200">
+        <label for="decision-comments" class="block text-sm font-medium text-slate-800">Review notes</label>
+        <textarea id="decision-comments" maxlength="2000" rows="3"
+          class="mt-2 w-full rounded-lg border border-slate-300 p-3 text-sm"
+          placeholder="Why this set should be rejected, or why the selected image works."></textarea>
+        <button id="reject-candidates" class="mt-3 px-3 py-2 rounded border border-red-300 text-red-800 text-sm hover:bg-red-50">
+          Reject all candidates
+        </button>
+        <span id="decision-status" class="ml-3 text-sm text-slate-600" aria-live="polite"></span>
+      </div>
+      {% endif %}
+      {% endif %}
+      {% if revision.state == 'published' %}
+      <div class="mt-5 pt-5 border-t border-slate-200">
+        <p class="text-sm text-slate-700">The approved revision is live. Rollback restores the exact hero and dimensions recorded before publication.</p>
+        <button id="rollback-revision" class="mt-3 px-3 py-2 rounded border border-amber-400 text-amber-900 text-sm hover:bg-amber-50">
+          Restore previous hero
+        </button>
+        <button id="finalize-revision" class="mt-3 ml-2 px-3 py-2 rounded border border-slate-400 text-slate-900 text-sm hover:bg-slate-50">
+          Keep current hero and close rollback
+        </button>
+        <span id="rollback-status" class="ml-3 text-sm text-slate-600" aria-live="polite"></span>
+      </div>
+      {% endif %}
+    </section>
+  </main>
+
+  <script>
+    const button = document.getElementById('request-revision');
+    const status = document.getElementById('request-status');
+    button?.addEventListener('click', async () => {
+      button.disabled = true;
+      status.textContent = 'Saving request…';
+      try {
+        const response = await fetch('/admin/recipes/{{ recipe.slug }}/images/request', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({comments: document.getElementById('revision-comments').value}),
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || 'Request failed');
+        status.textContent = body.message;
+        window.location.reload();
+      } catch (error) {
+        status.textContent = error.message;
+        button.disabled = false;
+      }
+    });
+
+    async function saveDecision(action, candidateId = null) {
+      const output = document.getElementById('decision-status');
+      output.textContent = 'Saving decision…';
+      try {
+        const response = await fetch('/admin/recipes/{{ recipe.slug }}/images/decision', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            action,
+            candidate_id: candidateId,
+            comments: document.getElementById('decision-comments').value,
+          }),
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || 'Decision failed');
+        output.textContent = body.message;
+        window.location.reload();
+      } catch (error) {
+        output.textContent = error.message;
+      }
+    }
+
+    document.querySelectorAll('.approve-candidate').forEach((candidateButton) => {
+      candidateButton.addEventListener('click', () => saveDecision('select', candidateButton.dataset.candidate));
+    });
+    const reject = document.getElementById('reject-candidates');
+    if (reject) reject.addEventListener('click', () => saveDecision('reject'));
+    const rollback = document.getElementById('rollback-revision');
+    if (rollback) rollback.addEventListener('click', async () => {
+      const output = document.getElementById('rollback-status');
+      rollback.disabled = true;
+      output.textContent = 'Saving rollback request…';
+      try {
+        const response = await fetch('/admin/recipes/{{ recipe.slug }}/images/rollback', {method: 'POST'});
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || 'Rollback request failed');
+        output.textContent = body.message;
+        window.location.reload();
+      } catch (error) {
+        output.textContent = error.message;
+        rollback.disabled = false;
+      }
+    });
+    const finalize = document.getElementById('finalize-revision');
+    if (finalize) finalize.addEventListener('click', async () => {
+      const output = document.getElementById('rollback-status');
+      finalize.disabled = true;
+      output.textContent = 'Keeping current hero…';
+      try {
+        const response = await fetch('/admin/recipes/{{ recipe.slug }}/images/finalize', {method: 'POST'});
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || 'Finalization failed');
+        output.textContent = body.message;
+        window.location.reload();
+      } catch (error) {
+        output.textContent = error.message;
+        finalize.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

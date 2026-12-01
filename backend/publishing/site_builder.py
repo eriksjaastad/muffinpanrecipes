@@ -212,7 +212,7 @@ class StaticSiteBuilder:
     def _load_catalog(self) -> dict:
         if self._storage_has_cloud():
             try:
-                raw = self.storage.load_page("pages/recipes.json")
+                raw = self.storage.load_page_verified("pages/recipes.json")
             except Exception as exc:
                 raise SiteBuildError("Unable to load the cloud recipe catalog") from exc
             if raw is None or raw == "":

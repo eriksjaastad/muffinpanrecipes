@@ -253,6 +253,30 @@ refuses to release `publishing`/`published` and says to re-fire Sunday. An
 already-published episode whose control still says `publishing` is also
 reconciled automatically by the next Sunday run's already-published path.
 
+## Stale whole-catalog publication claim
+
+Sunday and the historical image studio share an append-only claim for whole-
+catalog writes. A Sunday failure proven to happen before the catalog PUT aborts
+its own exact claim automatically. A retry whose exact catalog row already landed
+completes the old claim without acquiring write ownership.
+
+If the PUT result is ambiguous and the row cannot be proven present, the claim
+stays active so another writer cannot erase a late write. An immediate Sunday
+re-fire will report `catalog publication ... is still in progress`. Do not keep
+re-firing. After investigating and waiting at least one hour, release only the
+exact operation shown in the catalog publication control log, then re-fire
+Sunday:
+
+```bash
+doppler run --project muffinpanrecipes --config prd -- \
+  uv run python scripts/publish_image_revision.py release-stale-claim \
+  --operation-id 'sunday:EPISODE_ID:RECIPE_SLUG' --actor saga-mini
+```
+
+The release is compare-and-swap and refuses a fresh or changed claim. Never
+release a claim before the one-hour gate or without confirming the catalog row
+is absent.
+
 ## INCIDENT 5 — "GA4 shows no traffic from recipe pages" (CSP blocked the tag on Lambda routes; the static homepage masked it)
 
 ### Symptom

@@ -13,6 +13,7 @@ Every test here is stubbed: no Blob, no Vercel, no alerts.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -51,12 +52,13 @@ def cloud_backend():
 class _Resp:
     """Minimal stand-in for requests.Response."""
 
-    def __init__(self, status_code=200, payload=None, content=b"", json_error=None):
+    def __init__(self, status_code=200, payload=None, content=b"", json_error=None, headers=None):
         self.status_code = status_code
         self.ok = status_code < 400
         self._payload = payload
         self._json_error = json_error
         self.content = content
+        self.headers = headers or {}
 
     def json(self):
         if self._json_error is not None:
@@ -155,6 +157,55 @@ class TestLoadPageDistinguishesAbsentFromFailed:
         with patch("requests.get", side_effect=AssertionError("network used")):
             assert cloud_backend.load_page("pages/recipes.json") == "cached"
 
+    def test_verified_page_bypasses_warm_cache_and_requires_current_etag(self, cloud_backend):
+        cloud_backend._page_cache["pages/recipes.json"] = "stale cached catalog"
+        metadata = _Resp(200, {
+            "pathname": "pages/recipes.json",
+            "etag": '"current-etag"',
+            "url": "https://cdn.example/pages/recipes.json",
+        })
+        current = _Resp(
+            200,
+            content=b'{"recipes": [{"slug": "newer"}]}',
+            headers={"etag": '"current-etag"'},
+        )
+        with patch("requests.get", _get_sequence(metadata, current)):
+            assert cloud_backend.load_page_verified("pages/recipes.json") == (
+                '{"recipes": [{"slug": "newer"}]}'
+            )
+
+    def test_verified_page_get_is_keyed_by_the_expected_etag(self, cloud_backend):
+        metadata = _Resp(200, {
+            "pathname": "pages/recipes.json",
+            "etag": 'W/"current-etag"',
+            "url": "https://cdn.example/pages/recipes.json?download=1",
+        })
+        current = _Resp(200, content=b"{}", headers={"etag": '"current-etag"'})
+        calls = []
+
+        def _get(url, **kwargs):
+            calls.append((url, kwargs))
+            return (metadata, current)[len(calls) - 1]
+
+        with patch("requests.get", _get):
+            cloud_backend.load_page_verified("pages/recipes.json")
+        content_url, content_kwargs = calls[1]
+        prepared = requests.Request("GET", content_url, params=content_kwargs["params"]).prepare()
+        assert prepared.url == (
+            "https://cdn.example/pages/recipes.json?download=1&etag=current-etag"
+        )
+
+    def test_verified_page_rejects_a_stale_body(self, cloud_backend):
+        metadata = _Resp(200, {
+            "pathname": "pages/recipes.json",
+            "etag": '"current-etag"',
+            "url": "https://cdn.example/pages/recipes.json",
+        })
+        stale = _Resp(200, content=b'{"recipes": []}', headers={"etag": '"old-etag"'})
+        with patch("requests.get", _get_sequence(metadata, stale)):
+            with pytest.raises(PageReadError, match="is stale"):
+                cloud_backend.load_page_verified("pages/recipes.json")
+
     def test_filesystem_backend_absent_page_is_none(self, tmp_path, monkeypatch):
         from backend import storage as storage_module
 
@@ -202,7 +253,7 @@ def _publish(load_page, *, prefix=""):
     kwargs = {"side_effect": load_page} if callable(load_page) or isinstance(
         load_page, BaseException
     ) else {"return_value": load_page}
-    with patch.object(episode_renderer.storage, "load_page", **kwargs), \
+    with patch.object(episode_renderer.storage, "load_page_verified", **kwargs), \
          patch.object(episode_renderer.storage, "save_page", save_page), \
          patch.object(episode_renderer.storage, "prefix", prefix):
         result = episode_renderer.publish_recipe_to_catalog(_episode())
@@ -212,7 +263,7 @@ def _publish(load_page, *, prefix=""):
 class TestPublishRecipeToCatalogNeverReseeds:
     def test_blob_read_failure_aborts_without_writing(self):
         save_page = MagicMock()
-        with patch.object(episode_renderer.storage, "load_page",
+        with patch.object(episode_renderer.storage, "load_page_verified",
                           side_effect=PageReadError("HTTP 503")), \
              patch.object(episode_renderer.storage, "save_page", save_page), \
              patch.object(episode_renderer.storage, "prefix", ""):
@@ -223,7 +274,7 @@ class TestPublishRecipeToCatalogNeverReseeds:
     @pytest.mark.parametrize("raw", ["{not json", "", '{"recipes": "nope"}', "{}", "[]"])
     def test_corrupt_or_malformed_catalog_aborts_without_writing(self, raw):
         save_page = MagicMock()
-        with patch.object(episode_renderer.storage, "load_page", return_value=raw), \
+        with patch.object(episode_renderer.storage, "load_page_verified", return_value=raw), \
              patch.object(episode_renderer.storage, "save_page", save_page), \
              patch.object(episode_renderer.storage, "prefix", ""):
             with pytest.raises(CatalogUnavailableError):
@@ -240,7 +291,7 @@ class TestPublishRecipeToCatalogNeverReseeds:
             )
             return real_open(path, *args, **kwargs)
 
-        with patch.object(episode_renderer.storage, "load_page", return_value=None), \
+        with patch.object(episode_renderer.storage, "load_page_verified", return_value=None), \
              patch.object(episode_renderer.storage, "save_page", save_page), \
              patch.object(episode_renderer.storage, "prefix", ""), \
              patch("builtins.open", _guarded_open):
@@ -470,8 +521,11 @@ def _errors(caplog) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
 
 
+@contextlib.contextmanager
 def _read_fails():
-    return patch.object(episode_routes.storage, "load_page", side_effect=_BLOB_DOWN)
+    with patch.object(episode_routes.storage, "load_page", side_effect=_BLOB_DOWN), \
+         patch.object(episode_routes.storage, "load_page_verified", side_effect=_BLOB_DOWN):
+        yield
 
 
 class TestReaderRoutesDegradeLoudly:
@@ -530,6 +584,7 @@ class TestReaderRoutesDegradeLoudly:
 
     def test_absent_pages_keep_their_old_behaviour_without_error_logs(self, caplog):
         with patch.object(episode_routes.storage, "load_page", return_value=None), \
+             patch.object(episode_routes.storage, "load_page_verified", return_value=None), \
              patch.object(episode_routes.storage, "load_episode", return_value=None), \
              caplog.at_level(logging.ERROR):
             assert asyncio.run(episode_routes.this_week_page()).status_code == 200

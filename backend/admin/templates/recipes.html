@@ -29,7 +29,7 @@
         {% if recipes %}
         <div class="space-y-3">
             {% for recipe in recipes %}
-            <a href="/recipes/{{ recipe.slug }}"
+            <a href="/admin/recipes/{{ recipe.slug }}/images"
                 class="block bg-white border border-slate-200 rounded-lg px-5 py-4 hover:shadow-md transition-shadow">
                 <div class="flex items-center justify-between gap-4">
                     <div class="min-w-0 flex-1">
@@ -41,7 +41,7 @@
                         </p>
                     </div>
                     <div class="text-right shrink-0">
-                        <p class="text-xs text-slate-400">/recipes/{{ recipe.slug }}</p>
+                        <p class="text-xs text-slate-400">Review image →</p>
                     </div>
                 </div>
             </a>

@@ -75,6 +75,73 @@ class TestHappyPath:
         _is_html_page(page, url)
         assert _has_nav(page), "Recipes page should have a nav header"
 
+    def test_historical_image_request_is_saved_without_replacing_live_hero(
+        self, page: Page, live_server_url: str
+    ) -> None:
+        url = f"{live_server_url}/admin/recipes/e2e-browser-cups/images"
+        response = page.goto(url, wait_until="networkidle")
+        assert response is not None and response.status == 200
+        expect(page.get_by_text("Current live hero")).to_be_visible()
+        expect(page.locator('img[alt="Current hero for E2E Browser Cups"]')).to_have_attribute(
+            "src", "/assets/images/e2e-browser-fixture.svg"
+        )
+        page.locator("#revision-comments").fill(
+            "Use a deep pan; every baked portion must sit inside its well."
+        )
+        page.locator("#request-revision").click()
+        expect(page.get_by_text("requested", exact=True)).to_be_visible()
+        expect(page.get_by_text("Use a deep pan; every baked portion must sit inside its well.")).to_be_visible()
+        expect(page.locator('img[alt="Current hero for E2E Browser Cups"]')).to_have_attribute(
+            "src", "/assets/images/e2e-browser-fixture.svg"
+        )
+
+    def test_historical_image_candidate_can_be_approved_without_replacing_live_hero(
+        self, page: Page, live_server_url: str
+    ) -> None:
+        page.goto(f"{live_server_url}/admin/recipes/e2e-approve-cups/images", wait_until="networkidle")
+        expect(page.locator(".approve-candidate")).to_have_count(1)
+        page.locator("#decision-comments").fill("The food is seated correctly.")
+        page.locator(".approve-candidate").click()
+        expect(page.get_by_text("approved", exact=True)).to_be_visible()
+        expect(page.locator('img[alt="Current hero for E2E Approve Cups"]')).to_have_attribute(
+            "src", "/assets/images/e2e-browser-fixture.svg"
+        )
+
+    def test_historical_image_candidates_can_be_rejected_without_replacing_live_hero(
+        self, page: Page, live_server_url: str
+    ) -> None:
+        page.goto(f"{live_server_url}/admin/recipes/e2e-reject-cups/images", wait_until="networkidle")
+        page.locator("#decision-comments").fill("The pan geometry is still wrong.")
+        page.locator("#reject-candidates").click()
+        expect(page.get_by_text("rejected", exact=True)).to_be_visible()
+        expect(page.locator('img[alt="Current hero for E2E Reject Cups"]')).to_have_attribute(
+            "src", "/assets/images/e2e-browser-fixture.svg"
+        )
+
+    def test_historical_image_rollback_can_be_queued_without_replacing_live_hero(
+        self, page: Page, live_server_url: str
+    ) -> None:
+        page.goto(f"{live_server_url}/admin/recipes/e2e-rollback-cups/images", wait_until="networkidle")
+        expect(page.locator("#rollback-revision")).to_be_visible()
+        page.locator("#rollback-revision").click()
+        expect(page.get_by_text("rolling_back", exact=True)).to_be_visible()
+        expect(page.locator('img[alt="Current hero for E2E Rollback Cups"]')).to_have_attribute(
+            "src", "/assets/images/e2e-published-fixture.svg"
+        )
+
+    def test_historical_image_rollback_is_explicitly_retired_before_another_shoot(
+        self, page: Page, live_server_url: str
+    ) -> None:
+        page.goto(f"{live_server_url}/admin/recipes/e2e-finalize-cups/images", wait_until="networkidle")
+        expect(page.locator("#request-revision")).to_have_count(0)
+        expect(page.locator("#finalize-revision")).to_be_visible()
+        page.locator("#finalize-revision").click()
+        expect(page.get_by_text("finalized", exact=True)).to_be_visible()
+        expect(page.locator("#request-revision")).to_be_visible()
+        expect(page.locator('img[alt="Current hero for E2E Finalize Cups"]')).to_have_attribute(
+            "src", "/assets/images/e2e-published-fixture.svg"
+        )
+
     def test_health_returns_json(self, page: Page, live_server_url: str) -> None:
         url = f"{live_server_url}/health"
         page.goto(url, wait_until="networkidle")

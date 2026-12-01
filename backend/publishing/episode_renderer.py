@@ -31,7 +31,7 @@ from backend.storage import (
     _jpeg_fallback_key,
     storage,
 )
-from backend.utils import episode_integrity
+from backend.utils import catalog_publication, episode_integrity
 from backend.utils.pan_library import SIZES, pan_size_of
 from backend.utils.recipe_copy import INTRO_PLACEHOLDER
 from backend.utils.logging import get_logger
@@ -552,7 +552,7 @@ def _load_catalog_safe() -> list:
     """Load the recipe catalog for related-links. Never raises — a missing or
     unreadable catalog just means no related block, never a broken render."""
     try:
-        raw = storage.load_page("pages/recipes.json")
+        raw = storage.load_page_verified("pages/recipes.json")
         if not raw:
             return []
         data = json.loads(raw)
@@ -1266,6 +1266,12 @@ def _catalog_duplicate_reason(new_entry: dict, existing_entry: dict) -> str | No
     return None
 
 
+def catalog_publication_operation_id(episode: dict) -> str:
+    """Return the single deterministic Sunday whole-catalog operation ID."""
+    episode_id = str(episode.get("episode_id") or "")
+    return f"sunday:{episode_id}:{catalog_slug(episode)}"
+
+
 def publish_recipe_to_catalog(episode: dict) -> str | None:
     """Add the finished recipe to recipes.json and upload to blob.
 
@@ -1289,6 +1295,7 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
         return None
 
     slug = catalog_slug(episode)
+    operation_id = catalog_publication_operation_id(episode)
 
     # Build the hero image URL using /blob-images/ rewrite. Store the
     # WebP variant in the catalog so the index page loads ~5% of the PNG
@@ -1340,9 +1347,35 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
     # load_page; only None means the blob is genuinely absent (#7833).
     from backend.utils.catalog import CatalogUnavailableError
 
-    catalog_json = storage.load_page("pages/recipes.json")
+    # The cross-runtime claim serialises writers, but a warm runtime can still
+    # retain a pre-claim body in its process cache. Always read the current
+    # metadata/ETag-verified catalog after claiming. A same-operation retry
+    # may only finish an earlier claim after authoritative proof that its exact
+    # catalog row already landed; it never acquires concurrent write ownership.
+    try:
+        operation = catalog_publication.claim(storage, operation_id)
+    except catalog_publication.CatalogPublicationConflict as conflict:
+        try:
+            active = catalog_publication.active_claim(storage, operation_id)
+        except catalog_publication.CatalogPublicationConflict:
+            raise conflict from None
+        landed_json = storage.load_page_verified("pages/recipes.json")
+        landed = json.loads(landed_json) if landed_json else None
+        if isinstance(landed, dict) and any(
+            isinstance(entry, dict) and _catalog_duplicate_reason(new_entry, entry)
+            for entry in landed.get("recipes", [])
+        ):
+            catalog_publication.complete(storage, active)
+            return None
+        raise
+    try:
+        catalog_json = storage.load_page_verified("pages/recipes.json")
+    except Exception as exc:
+        catalog_publication.abort(storage, operation, reason=type(exc).__name__)
+        raise
     if catalog_json is None:
         if not storage.prefix:
+            catalog_publication.abort(storage, operation, reason="catalog_absent")
             # Production's first run was 2026-03-15 (#5055). An absent live
             # catalog now means a misrouted read (RUNBOOK INCIDENT 1) or a
             # deleted blob, and src/recipes.json is only the catalog as of the
@@ -1363,10 +1396,12 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
     try:
         catalog = json.loads(catalog_json)
     except json.JSONDecodeError as e:
+        catalog_publication.abort(storage, operation, reason="catalog_invalid_json")
         raise CatalogUnavailableError(
             f"catalog pages/recipes.json is not valid JSON; refusing to overwrite it: {e}"
         ) from e
     if not isinstance(catalog, dict) or not isinstance(catalog.get("recipes"), list):
+        catalog_publication.abort(storage, operation, reason="catalog_invalid_shape")
         raise CatalogUnavailableError(
             "catalog pages/recipes.json is malformed (expected an object with a "
             "'recipes' list); refusing to overwrite it"
@@ -1377,21 +1412,42 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
         reason = _catalog_duplicate_reason(new_entry, existing_entry)
         if reason:
             logger.info(f"Recipe '{slug}' already in catalog ({reason}) — skipping")
+            catalog_publication.complete(storage, operation)
             return None
 
     # Prepend new recipe (becomes featured)
     catalog["recipes"].insert(0, new_entry)
 
-    # Upload
+    # Upload. A write failure retains the historical fail-closed None contract,
+    # but claim completion is deliberately outside this catch: once the body
+    # was written, losing the completion receipt must propagate so the caller
+    # cannot accept catalog presence while the global claim remains stranded.
     try:
         content = json.dumps(catalog, indent=2)
         url = storage.save_page("pages/recipes.json", content)
-        logger.info(f"Published recipe '{slug}' to catalog ({len(catalog['recipes'])} total)")
-        return url
     # governance: allow-silent SF002: sole caller _publish_sunday_sources raises "Recipe catalog write did not complete" on None unless the catalog already holds the episode
     except Exception as e:
         logger.error(f"Failed to publish recipe catalog: {e}")
+        # A Blob PUT can land before its client sees a timeout. Confirm through
+        # the metadata/ETag-verified reader; if this exact entry landed, finish
+        # the claim so the caller cannot accept the body while stranding every
+        # later catalog publisher. Any unreadable or mismatched body retains
+        # the claim for age-gated operator release. A later same-operation
+        # retry may complete it only after authoritative proof the row landed.
+        try:
+            landed_json = storage.load_page_verified("pages/recipes.json")
+            landed = json.loads(landed_json) if landed_json else None
+        except Exception:
+            return None
+        if isinstance(landed, dict) and any(
+            isinstance(entry, dict) and _catalog_duplicate_reason(new_entry, entry)
+            for entry in landed.get("recipes", [])
+        ):
+            catalog_publication.complete(storage, operation)
         return None
+    catalog_publication.complete(storage, operation)
+    logger.info(f"Published recipe '{slug}' to catalog ({len(catalog['recipes'])} total)")
+    return url
 
 
 def mark_latest_published() -> None:

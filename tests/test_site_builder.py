@@ -61,6 +61,9 @@ class FakeStorage:
             return json.dumps({"recipes": self.catalog})
         return None
 
+    def load_page_verified(self, pathname: str):
+        return self.load_page(pathname)
+
     def load_episode(self, episode_id: str):
         return self.episode if episode_id == self.episode["episode_id"] else None
 

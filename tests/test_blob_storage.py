@@ -67,6 +67,17 @@ class TestFilesystemBackendLoadEpisodeStrict:
         assert backend.load_episode_strict(sample_episode["episode_id"]) == sample_episode
 
 
+def test_cloud_image_exists_uses_authoritative_exact_blob_listing(cloud_backend):
+    with patch.object(
+        cloud_backend, "_find_exact_blob", return_value={"pathname": "images/x.png"},
+    ) as find:
+        assert cloud_backend.image_exists("src/assets/images/x.png") is True
+    find.assert_called_once_with("images/x.png")
+
+    with patch.object(cloud_backend, "_find_exact_blob", return_value=None):
+        assert cloud_backend.image_exists("src/assets/images/missing.png") is False
+
+
 class TestCloudBackendSaveEpisode:
     def test_save_puts_to_blob_api(self, cloud_backend, sample_episode):
         mock_resp = MagicMock()
@@ -77,7 +88,6 @@ class TestCloudBackendSaveEpisode:
             # Also mock filesystem fallback
             with patch.object(cloud_backend._fs, "save_episode"):
                 cloud_backend.save_episode("ep-test-001", sample_episode)
-
         mock_put.assert_called_once()
         call_args = mock_put.call_args
         assert "episodes/ep-test-001.json" in call_args[0][0]
