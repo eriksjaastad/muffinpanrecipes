@@ -47,6 +47,9 @@ class FakeStore:
             raise self._error
         return self._catalog
 
+    def load_page_verified(self, pathname: str):
+        return self.load_page(pathname)
+
     def read_image_revision_control(self, slug: str):
         versions = self.image_revisions.get(slug, {})
         return versions[max(versions)] if versions else None

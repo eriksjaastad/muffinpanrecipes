@@ -176,8 +176,8 @@ def test_ambiguous_catalog_write_completes_claim_when_verified_body_landed():
     complete.assert_called_once_with(episode_renderer.storage, held)
 
 
-def test_sunday_rerun_completes_a_claim_when_the_catalog_body_already_landed(monkeypatch):
-    """A crash after save but before completion is recovered by exact-operation retry."""
+def test_sunday_rerun_cannot_overlap_the_same_operation(monkeypatch):
+    """A retry cannot steal the claim while the first same-operation worker may live."""
     store = Store()
     saved = {}
 
@@ -188,41 +188,30 @@ def test_sunday_rerun_completes_a_claim_when_the_catalog_body_already_landed(mon
     monkeypatch.setattr(episode_renderer, "storage", store)
     store.load_page_verified = lambda _path: saved.get("body", json.dumps({"recipes": []}))
     store.save_page = save_page
-    original_complete = catalog_publication.complete
-    calls = 0
+    def fail_complete(_target, _held):
+        raise catalog_publication.CatalogPublicationConflict("simulated receipt loss")
 
-    def fail_first_complete(target, held):
-        nonlocal calls
-        calls += 1
-        if calls == 1:
-            raise catalog_publication.CatalogPublicationConflict("simulated receipt loss")
-        original_complete(target, held)
-
-    monkeypatch.setattr(catalog_publication, "complete", fail_first_complete)
+    monkeypatch.setattr(catalog_publication, "complete", fail_complete)
     with pytest.raises(catalog_publication.CatalogPublicationConflict, match="receipt loss"):
         episode_renderer.publish_recipe_to_catalog(_episode())
     assert store.read_catalog_publication_control()["state"] == "claimed"
 
-    assert episode_renderer.publish_recipe_to_catalog(_episode()) is None
-    assert store.read_catalog_publication_control()["state"] == "completed"
+    with pytest.raises(catalog_publication.CatalogPublicationConflict, match="still in progress"):
+        episode_renderer.publish_recipe_to_catalog(_episode())
+    assert store.read_catalog_publication_control()["state"] == "claimed"
 
 
-def test_same_operation_resume_refreshes_the_release_age_gate():
+def test_same_operation_cannot_refresh_or_steal_an_active_claim():
     store = Store()
     first = catalog_publication.claim(store, "historical:job-1:publish")
     first_at = datetime.fromisoformat(store.catalog_versions[first.version]["claimed_at"])
 
-    with patch.object(catalog_publication, "datetime") as clock:
-        clock.now.return_value = first_at + timedelta(hours=2)
-        resumed = catalog_publication.claim(store, "historical:job-1:publish")
-    assert resumed.version == first.version + 1
-    resumed_at = datetime.fromisoformat(store.catalog_versions[resumed.version]["claimed_at"])
+    with pytest.raises(catalog_publication.CatalogPublicationConflict, match="still in progress"):
+        with patch.object(catalog_publication, "datetime") as clock:
+            clock.now.return_value = first_at + timedelta(hours=2)
+            catalog_publication.claim(store, "historical:job-1:publish")
 
-    with pytest.raises(catalog_publication.CatalogPublicationConflict, match="not stale enough"):
-        catalog_publication.release_stale(
-            store, "historical:job-1:publish", actor="saga-mini",
-            now=resumed_at + timedelta(minutes=59),
-        )
+    assert store.read_catalog_publication_control()["version"] == first.version
 
 
 def test_stale_claim_release_is_exact_and_age_gated():

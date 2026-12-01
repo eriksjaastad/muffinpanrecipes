@@ -44,20 +44,23 @@ def _valid(body: object) -> dict[str, Any] | None:
     return body
 
 
-def claim(store, operation_id: str) -> Claim:
-    """Claim the next catalog mutation or resume this operation's claim."""
+def claim(store, operation_id: str, *, resume_serialized: bool = False) -> Claim:
+    """Claim the next mutation; resume only behind an external process lock."""
     if not isinstance(operation_id, str) or not operation_id.strip():
         raise ValueError("catalog publication operation_id is required")
     operation_id = operation_id.strip()
     for _ in range(2):
         current = _valid(store.read_catalog_publication_control())
-        if current and current["state"] == "claimed" and current["operation_id"] != operation_id:
+        if current and current["state"] == "claimed" and not (
+            resume_serialized and current["operation_id"] == operation_id
+        ):
             raise CatalogPublicationConflict(
                 f"catalog publication {current['operation_id']!r} is still in progress"
             )
-        # A same-operation retry appends a fresh claim instead of reusing the
-        # old timestamp. Its CAS races safely with operator release, and the
-        # new lease cannot be released while this resumed worker is active.
+        # Same-operation resume is unsafe by default: two Sunday workers can
+        # overlap even with one deterministic operation ID. The historical
+        # Mini worker may opt in only while holding its cross-process flock;
+        # that lock makes its resumable writer unique before this fresh lease.
         version = (current["version"] if current else 0) + 1
         body = {
             "control_id": "catalog",

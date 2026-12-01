@@ -552,7 +552,7 @@ def _load_catalog_safe() -> list:
     """Load the recipe catalog for related-links. Never raises — a missing or
     unreadable catalog just means no related block, never a broken render."""
     try:
-        raw = storage.load_page("pages/recipes.json")
+        raw = storage.load_page_verified("pages/recipes.json")
         if not raw:
             return []
         data = json.loads(raw)

@@ -353,7 +353,7 @@ def publish(
             )
         job_id = view.request["job_id"]
         operation = catalog_publication.claim(
-            store, f"historical:{job_id}:publish",
+            store, f"historical:{job_id}:publish", resume_serialized=True,
         )
         return _publish_locked(
             recipe_slug, actor=actor, publication_claim=operation, store=store, fetch=fetch or _fetch_reader,
@@ -443,7 +443,7 @@ def rollback(
             )
         job_id = view.request["job_id"]
         operation = catalog_publication.claim(
-            store, f"historical:{job_id}:rollback",
+            store, f"historical:{job_id}:rollback", resume_serialized=True,
         )
         return _rollback_locked(
             recipe_slug, actor=actor, publication_claim=operation, store=store, fetch=fetch or _fetch_reader,

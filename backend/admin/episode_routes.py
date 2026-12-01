@@ -198,7 +198,7 @@ async def recipes_json():
     """
     # Reader contract (#7833): a failed Blob read is logged at ERROR and
     # served the static fallback below, as an absent catalog is.
-    content = _load_page_for_reader("pages/recipes.json", "/recipes.json")
+    content = _load_page_for_reader("pages/recipes.json", "/recipes.json", verified=True)
     if content:
         return Response(content=content, media_type="application/json")
 
@@ -226,7 +226,7 @@ async def sitemap_xml():
     function the build-time site_builder uses — so there is one sitemap
     algorithm instead of two independently-drifting XML builders.
     """
-    catalog_raw = storage.load_page("pages/recipes.json")
+    catalog_raw = storage.load_page_verified("pages/recipes.json")
     if not catalog_raw:
         static = Path(__file__).resolve().parents[2] / "src" / "recipes.json"
         catalog_raw = static.read_text() if static.exists() else '{"recipes": []}'
@@ -294,7 +294,7 @@ async def recipes_index():
     """Server-rendered, crawlable hub linking to every recipe (internal-linking
     pass 2). Built live from the catalog so it's always current with zero
     weekly maintenance. Replaces the old bare-/recipes = JS homepage duplicate."""
-    return HTMLResponse(content=render_recipes_index(_load_catalog_recipes()))
+    return HTMLResponse(content=render_recipes_index(_load_catalog_recipes(verified=True)))
 
 
 _SEED_RECIPES_CACHE: dict | None = None

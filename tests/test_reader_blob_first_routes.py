@@ -19,6 +19,7 @@ class _Storage:
         self.pages = pages
         self.stale = stale or {}
         self.lookups: list[str] = []
+        self.verified_lookups: list[str] = []
 
     def load_page(self, path: str):
         self.lookups.append(path)
@@ -26,6 +27,7 @@ class _Storage:
 
     def load_page_verified(self, path: str):
         self.lookups.append(path)
+        self.verified_lookups.append(path)
         return self.pages.get(path)
 
 
@@ -66,6 +68,20 @@ def test_homepage_reads_the_verified_catalog_not_the_stale_page_cache(monkeypatc
 
     assert "/blob-images/new/hero.webp" in body
     assert "/blob-images/old/hero.webp" not in body
+
+@pytest.mark.parametrize("route", ["/recipes.json", "/recipes", "/sitemap.xml"])
+def test_catalog_reader_routes_bypass_the_stale_page_cache(monkeypatch, route):
+    client = _client(
+        monkeypatch,
+        {"pages/recipes.json": _catalog("/blob-images/new/hero.webp")},
+        stale={"pages/recipes.json": _catalog("/blob-images/old/hero.webp")},
+    )
+
+    body = client.get(route).text
+
+    assert "pages/recipes.json" in client.storage.verified_lookups
+    assert "/blob-images/old/hero.webp" not in body
+
 
 
 def test_recipe_page_reads_the_verified_blob_not_the_stale_page_cache(monkeypatch):

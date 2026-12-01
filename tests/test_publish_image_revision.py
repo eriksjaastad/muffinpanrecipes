@@ -501,8 +501,8 @@ def test_hard_crash_after_publish_claim_keeps_checkpoint_resumable(monkeypatch):
     approve(store)
     original_claim = catalog_publication.claim
 
-    def claim_then_crash(target, operation_id):
-        original_claim(target, operation_id)
+    def claim_then_crash(target, operation_id, **kwargs):
+        original_claim(target, operation_id, **kwargs)
         raise SystemExit("simulated hard crash after claim")
 
     monkeypatch.setattr(catalog_publication, "claim", claim_then_crash)
@@ -534,8 +534,8 @@ def test_hard_crash_after_rollback_claim_keeps_checkpoint_resumable(monkeypatch)
     publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
     original_claim = catalog_publication.claim
 
-    def claim_then_crash(target, operation_id):
-        original_claim(target, operation_id)
+    def claim_then_crash(target, operation_id, **kwargs):
+        original_claim(target, operation_id, **kwargs)
         raise SystemExit("simulated hard crash after rollback claim")
 
     monkeypatch.setattr(catalog_publication, "claim", claim_then_crash)

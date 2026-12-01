@@ -418,7 +418,7 @@ def create_routes(app: FastAPI):
         store = _cloud_storage()
         try:
             with store.prefix_scope(""):
-                raw = store.load_page("pages/recipes.json")
+                raw = store.load_page_verified("pages/recipes.json")
         except Exception as exc:
             logger.error(f"Recipes catalog read failed: {type(exc).__name__}: {exc}")
             raise HTTPException(status_code=503, detail="Could not read the published catalog")
