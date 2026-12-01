@@ -146,6 +146,19 @@ def active_claim(store, operation_id: str) -> Claim:
     return Claim(current["version"], operation_id)
 
 
+def complete_if_active(store, operation_id: str) -> bool:
+    """Complete this operation only when it is the currently active claim."""
+    current = _valid(store.read_catalog_publication_control())
+    if (
+        not current
+        or current["state"] != "claimed"
+        or current["operation_id"] != operation_id
+    ):
+        return False
+    complete(store, Claim(current["version"], operation_id))
+    return True
+
+
 def abort(store, held: Claim, *, reason: str) -> None:
     """Release an exact claim when its owner proves no catalog write began."""
     current = _valid(store.read_catalog_publication_control())

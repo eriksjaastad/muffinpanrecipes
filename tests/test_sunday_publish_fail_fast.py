@@ -100,9 +100,16 @@ class TestPublishSundaySourcesFailsFast:
             "load_page",
             lambda path: '{"recipes":[]}',
         )
+        completed = []
+        monkeypatch.setattr(
+            cron_routes.catalog_publication,
+            "complete_if_active",
+            lambda _store, operation_id: completed.append(operation_id),
+        )
         monkeypatch.setattr(cron_routes.storage, "save_page", lambda path, body: f"/{path}")
 
         cron_routes._publish_sunday_sources(_episode())
+        assert completed == ["sunday:2026-W35:greek-spanakopita-cups"]
 
     def test_raises_when_the_recipe_title_is_missing(self, monkeypatch):
         """No title means no reader page can be written. That is a failure."""

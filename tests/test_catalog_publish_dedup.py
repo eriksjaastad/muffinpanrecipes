@@ -243,6 +243,19 @@ def test_same_operation_cannot_refresh_or_steal_an_active_claim():
     assert store.read_catalog_publication_control()["version"] == first.version
 
 
+def test_complete_if_active_finishes_only_the_named_current_claim():
+    store = Store()
+    catalog_publication.claim(store, "sunday:2026-W20:cups")
+
+    assert catalog_publication.complete_if_active(store, "sunday:2026-W20:cups") is True
+    assert store.read_catalog_publication_control()["state"] == "completed"
+
+    catalog_publication.claim(store, "historical:job-2:publish")
+    assert catalog_publication.complete_if_active(store, "sunday:2026-W20:cups") is False
+    assert store.read_catalog_publication_control()["operation_id"] == "historical:job-2:publish"
+    assert store.read_catalog_publication_control()["state"] == "claimed"
+
+
 def test_stale_claim_release_is_exact_and_age_gated():
     store = Store()
     catalog_publication.claim(store, "historical:job-1:publish")
