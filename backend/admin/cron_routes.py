@@ -1426,7 +1426,7 @@ def _persist_static_deploy_failure(
 
 def _catalog_contains_episode(ep: dict) -> bool:
     """Return whether the authoritative catalog already contains this recipe."""
-    catalog_json = storage.load_page("pages/recipes.json")
+    catalog_json = storage.load_page_verified("pages/recipes.json")
     if not catalog_json or not isinstance(catalog_json, str):
         return False
     try:

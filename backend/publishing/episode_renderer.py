@@ -1399,6 +1399,21 @@ def publish_recipe_to_catalog(episode: dict) -> str | None:
     # governance: allow-silent SF002: sole caller _publish_sunday_sources raises "Recipe catalog write did not complete" on None unless the catalog already holds the episode
     except Exception as e:
         logger.error(f"Failed to publish recipe catalog: {e}")
+        # A Blob PUT can land before its client sees a timeout. Confirm through
+        # the metadata/ETag-verified reader; if this exact entry landed, finish
+        # the claim so the caller cannot accept the body while stranding every
+        # later catalog publisher. Any unreadable or mismatched body retains
+        # the claim for same-operation retry.
+        try:
+            landed_json = storage.load_page_verified("pages/recipes.json")
+            landed = json.loads(landed_json) if landed_json else None
+        except Exception:
+            return None
+        if isinstance(landed, dict) and any(
+            isinstance(entry, dict) and _catalog_duplicate_reason(new_entry, entry)
+            for entry in landed.get("recipes", [])
+        ):
+            catalog_publication.complete(storage, operation)
         return None
     catalog_publication.complete(storage, operation)
     logger.info(f"Published recipe '{slug}' to catalog ({len(catalog['recipes'])} total)")

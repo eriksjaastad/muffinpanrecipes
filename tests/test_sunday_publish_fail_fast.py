@@ -84,6 +84,26 @@ class TestPublishSundaySourcesFailsFast:
         with pytest.raises(RuntimeError, match="Episode page write did not complete"):
             cron_routes._publish_sunday_sources(_episode())
 
+    def test_duplicate_catalog_confirmation_uses_an_authoritative_read(self, monkeypatch):
+        """A body-landed retry must not fail on the process/CDN's stale cached body."""
+        monkeypatch.setattr(
+            cron_routes, "regenerate_and_upload", lambda ep, **kw: "https://example/page"
+        )
+        monkeypatch.setattr(episode_renderer, "publish_recipe_to_catalog", lambda ep: None)
+        monkeypatch.setattr(
+            cron_routes.storage,
+            "load_page_verified",
+            lambda path: '{"recipes":[{"episode_id":"2026-W35"}]}',
+        )
+        monkeypatch.setattr(
+            cron_routes.storage,
+            "load_page",
+            lambda path: '{"recipes":[]}',
+        )
+        monkeypatch.setattr(cron_routes.storage, "save_page", lambda path, body: f"/{path}")
+
+        cron_routes._publish_sunday_sources(_episode())
+
     def test_raises_when_the_recipe_title_is_missing(self, monkeypatch):
         """No title means no reader page can be written. That is a failure."""
         monkeypatch.setattr(

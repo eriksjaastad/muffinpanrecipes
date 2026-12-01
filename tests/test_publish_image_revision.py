@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+from datetime import datetime
 
 import pytest
 
@@ -223,6 +224,25 @@ def test_interrupted_publication_is_checkpointed_and_resumable():
 
     completed = publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
     assert completed.state == image_revision.PUBLISHED
+
+
+def test_operator_can_release_an_abandoned_historical_prewrite_claim():
+    store = FailOnceStore()
+    approved = approve(store)
+    with pytest.raises(OSError, match="simulated"):
+        publish_image_revision.publish(SLUG, actor="saga-mini", store=store)
+    control = store.catalog_versions[max(store.catalog_versions)]
+    claimed_at = datetime.fromisoformat(control["claimed_at"])
+    operation_id = f"historical:{approved.request['job_id']}:publish"
+
+    catalog_publication.release_stale(
+        store,
+        operation_id,
+        actor="saga-mini",
+        now=claimed_at + catalog_publication.STALE_CLAIM_AGE,
+    )
+    sunday = catalog_publication.claim(store, "sunday:after-abandoned-historical")
+    catalog_publication.complete(store, sunday)
 
 
 def test_publication_resume_preserves_unrelated_catalog_edits():

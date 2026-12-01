@@ -49,6 +49,11 @@ uv run python scripts/image_revision_queue.py fail --slug SLUG --job-id JOB_ID -
 # Approved publication / requested rollback queue
 uv run python scripts/publish_image_revision.py next
 uv run python scripts/publish_image_revision.py run-next
+
+# Recovery only: after investigating an abandoned claim for at least one hour,
+# name the exact operation shown in the catalog publication control log.
+uv run python scripts/publish_image_revision.py release-stale-claim \
+  --operation-id 'historical:JOB_ID:publish' --actor saga-mini
 ```
 
 The OpenClaw automation owns provider invocation and visual inspection. The
@@ -90,6 +95,9 @@ of blocker codes; it never contains provider credentials or raw provider logs.
   `notify` command without uploading the candidates again.
 - A blocked candidate cannot be approved.
 - Catalog or episode hero drift aborts publication and rollback.
+- A drift/error can leave the shared catalog claim held for same-operation
+  resume. The operator recovery command releases only the exact named claim,
+  only after one hour, and never releases an un-timestamped legacy claim.
 - A partial publication is never guessed successful; its checkpoint stays
   visible and the same deterministic write is retried.
 - No candidate is published without Erik's explicit selection.

@@ -362,9 +362,12 @@ def next_action(store=storage) -> dict[str, str] | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("next", "run-next", "publish", "rollback"))
+    parser.add_argument(
+        "action", choices=("next", "run-next", "publish", "rollback", "release-stale-claim")
+    )
     parser.add_argument("--slug")
     parser.add_argument("--actor", default="saga-mini")
+    parser.add_argument("--operation-id")
     args = parser.parse_args()
     if args.action == "next":
         print(json.dumps(next_action()))
@@ -376,6 +379,12 @@ def main() -> int:
             return 0
         args.slug = owed["recipe_slug"]
         args.action = owed["action"]
+    if args.action == "release-stale-claim":
+        if not args.operation_id:
+            parser.error("--operation-id is required for release-stale-claim")
+        catalog_publication.release_stale(storage, args.operation_id, actor=args.actor)
+        print(json.dumps({"released": args.operation_id}))
+        return 0
     if not args.slug:
         parser.error("--slug is required for publish and rollback")
     view = publish(args.slug, actor=args.actor) if args.action == "publish" else rollback(

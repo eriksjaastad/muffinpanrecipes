@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import pytest
 
 from backend.publishing import episode_renderer
 from backend.utils import catalog_publication
+from tests.test_historical_image_revision import Store
 
 
 def _episode(
@@ -146,6 +148,108 @@ def test_successful_catalog_write_does_not_swallow_claim_completion_failure():
 
     save_page.assert_called_once()
 
+
+
+def test_ambiguous_catalog_write_completes_claim_when_verified_body_landed():
+    episode = _episode()
+    held = catalog_publication.Claim(version=1, operation_id="sunday:test")
+    landed = {"recipes": [{
+        "slug": "herbed-sausage-sunrise-cups",
+        "episode_id": "2026-W20",
+    }]}
+
+    with patch.object(
+        episode_renderer.storage,
+        "load_page_verified",
+        side_effect=[json.dumps({"recipes": []}), json.dumps(landed)],
+    ), patch.object(
+        episode_renderer.storage,
+        "save_page",
+        side_effect=TimeoutError("response lost after write"),
+    ), patch.object(
+        catalog_publication,
+        "claim",
+        return_value=held,
+    ), patch.object(catalog_publication, "complete") as complete:
+        assert episode_renderer.publish_recipe_to_catalog(episode) is None
+
+    complete.assert_called_once_with(episode_renderer.storage, held)
+
+
+def test_sunday_rerun_completes_a_claim_when_the_catalog_body_already_landed(monkeypatch):
+    """A crash after save but before completion is recovered by exact-operation retry."""
+    store = Store()
+    saved = {}
+
+    def save_page(_path, body):
+        saved["body"] = body
+        return "/pages/recipes.json"
+
+    monkeypatch.setattr(episode_renderer, "storage", store)
+    store.load_page_verified = lambda _path: saved.get("body", json.dumps({"recipes": []}))
+    store.save_page = save_page
+    original_complete = catalog_publication.complete
+    calls = 0
+
+    def fail_first_complete(target, held):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise catalog_publication.CatalogPublicationConflict("simulated receipt loss")
+        original_complete(target, held)
+
+    monkeypatch.setattr(catalog_publication, "complete", fail_first_complete)
+    with pytest.raises(catalog_publication.CatalogPublicationConflict, match="receipt loss"):
+        episode_renderer.publish_recipe_to_catalog(_episode())
+    assert store.read_catalog_publication_control()["state"] == "claimed"
+
+    assert episode_renderer.publish_recipe_to_catalog(_episode()) is None
+    assert store.read_catalog_publication_control()["state"] == "completed"
+
+
+def test_same_operation_resume_refreshes_the_release_age_gate():
+    store = Store()
+    first = catalog_publication.claim(store, "historical:job-1:publish")
+    first_at = datetime.fromisoformat(store.catalog_versions[first.version]["claimed_at"])
+
+    with patch.object(catalog_publication, "datetime") as clock:
+        clock.now.return_value = first_at + timedelta(hours=2)
+        resumed = catalog_publication.claim(store, "historical:job-1:publish")
+    assert resumed.version == first.version + 1
+    resumed_at = datetime.fromisoformat(store.catalog_versions[resumed.version]["claimed_at"])
+
+    with pytest.raises(catalog_publication.CatalogPublicationConflict, match="not stale enough"):
+        catalog_publication.release_stale(
+            store, "historical:job-1:publish", actor="saga-mini",
+            now=resumed_at + timedelta(minutes=59),
+        )
+
+
+def test_stale_claim_release_is_exact_and_age_gated():
+    store = Store()
+    catalog_publication.claim(store, "historical:job-1:publish")
+    claimed_at = datetime.fromisoformat(store.catalog_versions[1]["claimed_at"])
+
+    with pytest.raises(catalog_publication.CatalogPublicationConflict, match="not stale enough"):
+        catalog_publication.release_stale(
+            store, "historical:job-1:publish", actor="saga-mini",
+            now=claimed_at + timedelta(minutes=59),
+        )
+    with pytest.raises(catalog_publication.CatalogPublicationConflict, match="changed before release"):
+        catalog_publication.release_stale(
+            store, "historical:other-job:publish", actor="saga-mini",
+            now=claimed_at + timedelta(hours=2),
+        )
+    assert store.read_catalog_publication_control()["state"] == "claimed"
+
+    catalog_publication.release_stale(
+        store, "historical:job-1:publish", actor="saga-mini",
+        now=claimed_at + timedelta(hours=1),
+    )
+    released = store.read_catalog_publication_control()
+    assert released["state"] == "completed"
+    assert released["resolution"] == "released_stale"
+    assert released["released_by"] == "saga-mini"
 
 
 def _written_row(save_page) -> dict:

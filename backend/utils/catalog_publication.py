@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from backend.storage import PhotoControlConflict, PhotoControlUnavailable
@@ -17,6 +18,9 @@ from backend.storage import PhotoControlConflict, PhotoControlUnavailable
 
 class CatalogPublicationConflict(RuntimeError):
     """A different catalog mutation is already in progress."""
+
+
+STALE_CLAIM_AGE = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -47,18 +51,20 @@ def claim(store, operation_id: str) -> Claim:
     operation_id = operation_id.strip()
     for _ in range(2):
         current = _valid(store.read_catalog_publication_control())
-        if current and current["state"] == "claimed":
-            if current["operation_id"] == operation_id:
-                return Claim(current["version"], operation_id)
+        if current and current["state"] == "claimed" and current["operation_id"] != operation_id:
             raise CatalogPublicationConflict(
                 f"catalog publication {current['operation_id']!r} is still in progress"
             )
+        # A same-operation retry appends a fresh claim instead of reusing the
+        # old timestamp. Its CAS races safely with operator release, and the
+        # new lease cannot be released while this resumed worker is active.
         version = (current["version"] if current else 0) + 1
         body = {
             "control_id": "catalog",
             "version": version,
             "state": "claimed",
             "operation_id": operation_id,
+            "claimed_at": datetime.now(timezone.utc).isoformat(),
             "write_id": uuid.uuid4().hex,
         }
         try:
@@ -67,6 +73,61 @@ def claim(store, operation_id: str) -> Claim:
         except PhotoControlConflict:
             continue
     raise CatalogPublicationConflict("another catalog publisher won the claim")
+
+
+def release_stale(
+    store,
+    operation_id: str,
+    *,
+    actor: str,
+    now: datetime | None = None,
+) -> None:
+    """Release one exact abandoned claim after a fixed safety window.
+
+    The operator must name the operation visible in the control log. A fresh
+    claim, a changed claim, and a legacy claim without a trustworthy timestamp
+    all fail closed. Resumable workers therefore retain exclusive ownership
+    for at least an hour after their most recent claim.
+    """
+    if not isinstance(operation_id, str) or not operation_id.strip():
+        raise ValueError("catalog publication operation_id is required")
+    if not isinstance(actor, str) or not actor.strip():
+        raise ValueError("catalog publication release actor is required")
+    operation_id = operation_id.strip()
+    current = _valid(store.read_catalog_publication_control())
+    if not current or current["state"] != "claimed":
+        raise CatalogPublicationConflict("catalog publication claim is no longer active")
+    if current["operation_id"] != operation_id:
+        raise CatalogPublicationConflict("catalog publication claim changed before release")
+    try:
+        claimed_at = datetime.fromisoformat(str(current["claimed_at"]))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise CatalogPublicationConflict(
+            "catalog publication claim has no trustworthy age; refusing release"
+        ) from exc
+    if claimed_at.tzinfo is None:
+        raise CatalogPublicationConflict(
+            "catalog publication claim has no trustworthy age; refusing release"
+        )
+    checked_at = now or datetime.now(timezone.utc)
+    if checked_at.tzinfo is None:
+        raise ValueError("catalog publication release time must be timezone-aware")
+    if checked_at - claimed_at < STALE_CLAIM_AGE:
+        raise CatalogPublicationConflict("catalog publication claim is not stale enough to release")
+    body = {
+        "control_id": "catalog",
+        "version": current["version"] + 1,
+        "state": "completed",
+        "operation_id": operation_id,
+        "resolution": "released_stale",
+        "released_at": checked_at.isoformat(),
+        "released_by": actor.strip(),
+        "write_id": uuid.uuid4().hex,
+    }
+    try:
+        store.create_catalog_publication_control_version(current["version"] + 1, body)
+    except PhotoControlConflict as exc:
+        raise CatalogPublicationConflict("catalog publication claim changed before release") from exc
 
 
 def complete(store, held: Claim) -> None:
