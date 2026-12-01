@@ -22,6 +22,13 @@
     square9: 10,
     rectangle913: 14.5
   };
+  var DEFAULT_CAVITY_COUNTS = {
+    mini: 24,
+    standard: 12,
+    jumbo: 6,
+    deep: 6,
+    muffinTop: 6
+  };
   var QUICK_BREAD_SCHEDULES = {
     350: { range: 'about 30 minutes', firstCheck: 30 },
     375: { range: '23–28 minutes', firstCheck: 23 },
@@ -135,7 +142,7 @@
       var schedule = input.panPreset === 'standard' && QUICK_BREAD_SCHEDULES[input.ovenF];
       return {
         firstCheck: schedule ? 'Published quick-bread guidance for standard muffin cups at ' + input.ovenF + '°F is ' + schedule.range + '; start checking at ' + schedule.firstCheck + ' minutes.' : null,
-        noTime: schedule ? null : 'No bake-time estimate is supplied for this pan format; the reviewed schedules support standard muffin cups only.',
+        noTime: schedule ? null : 'Baking is required. This calculator does not supply a quick-bread time for this pan format because the reviewed schedules support standard muffin cups only. Use the original recipe’s oven temperature and check doneness early.',
         endpoint: 'Check the center with a toothpick: it should come out clean or with a few moist crumbs and no wet batter.',
         caveat: 'Changing pan format does not change the recipe’s leavening, sugar, fat, or egg. Those ratios can change dome, sink, dryness, and crumb, so use recipe-specific judgment.'
       };
@@ -247,7 +254,8 @@
     parseCupAmount: parseCupAmount,
     planMuffinPortions: planMuffinPortions,
     PAN_CAPACITIES: PAN_CAPACITIES,
-    SOURCE_PAN_CAPACITIES: SOURCE_PAN_CAPACITIES
+    SOURCE_PAN_CAPACITIES: SOURCE_PAN_CAPACITIES,
+    DEFAULT_CAVITY_COUNTS: DEFAULT_CAVITY_COUNTS
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -260,6 +268,7 @@
       var error = document.getElementById('converter-error');
       var results = document.getElementById('converter-results');
       var resultsHeading = document.getElementById('results-heading');
+      var cavityCountWasEdited = false;
 
       function value(id) {
         return document.getElementById(id).value;
@@ -298,11 +307,20 @@
         }
       }
 
-      ['source-mode', 'source-pan', 'cavity-count-preset'].forEach(function (id) {
+      ['source-mode', 'source-pan'].forEach(function (id) {
         document.getElementById(id).addEventListener('change', function () { syncForm(false); });
       });
-      ['recipe-family', 'pan-preset'].forEach(function (id) {
-        document.getElementById(id).addEventListener('change', function () { syncForm(true); });
+      document.getElementById('cavity-count-preset').addEventListener('change', function () {
+        cavityCountWasEdited = true;
+        syncForm(false);
+      });
+      document.getElementById('recipe-family').addEventListener('change', function () { syncForm(true); });
+      document.getElementById('pan-preset').addEventListener('change', function () {
+        var panPreset = value('pan-preset');
+        if (!cavityCountWasEdited && DEFAULT_CAVITY_COUNTS[panPreset]) {
+          document.getElementById('cavity-count-preset').value = String(DEFAULT_CAVITY_COUNTS[panPreset]);
+        }
+        syncForm(true);
       });
       document.getElementById('pan-capacity').addEventListener('input', function () {
         if (value('pan-preset') === 'custom') syncForm(true);
