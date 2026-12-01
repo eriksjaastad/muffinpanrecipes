@@ -76,7 +76,7 @@ def _run(monkeypatch, tmp_path, *, healthy: bool):
          patch.object(hc, "check_static_security_headers", _pass), \
          patch.object(hc, "check_unmatched_url_404", _pass), \
          patch.object(hc, "check_character_bios", _pass), \
-         patch.object(hc.sys, "argv", ["health_check.py"]):
+         patch.object(hc.sys, "argv", ["health_check.py", "--monitor"]):
         # Capture at the alert seam, not the transport. health_check no longer
         # owns a webhook — it formats and hands off to
         # backend/utils/alerts.py::send_alert, which fans out to every
@@ -96,6 +96,29 @@ def test_failing_run_alerts_and_records_failed(monkeypatch, tmp_path):
     assert len(posts) == 1
     assert posts[0] == "Health check failed\n2 of 10 checks failing"
     assert hc.read_last_status() == "failed"
+
+
+def test_legacy_plain_failed_state_recovers_and_migrates_to_json(monkeypatch, tmp_path):
+    state = tmp_path / "status"
+    state.write_text("failed", encoding="utf-8")
+
+    rc, posts = _run(monkeypatch, tmp_path, healthy=True)
+
+    assert rc == 0
+    assert posts == ["Health check recovered\n10 checks passing"]
+    assert json.loads(state.read_text(encoding="utf-8")) == {
+        "failures": [],
+        "status": "passed",
+    }
+
+
+def test_makefile_exposes_explicit_production_monitor_command():
+    makefile = (Path(__file__).parents[1] / "Makefile").read_text(encoding="utf-8")
+    assert "health-monitor:" in makefile
+    assert (
+        "doppler run --project muffinpanrecipes --config prd -- "
+        "uv run python scripts/health_check.py --monitor"
+    ) in makefile
 
 
 def test_recovery_ping_fires_after_a_failure(monkeypatch, tmp_path):
@@ -492,23 +515,89 @@ def test_preview_main_skips_alert_channel_configuration_check(monkeypatch):
         alert_channel.assert_not_called()
 
 
-def test_no_alert_main_skips_alert_channel_but_production_normal_requires_it(monkeypatch):
+def test_preview_refuses_monitor_mode_before_checks_run(capsys):
+    with patch.object(hc.sys, "argv", [
+        "health_check.py", "--base-url", "https://preview.example", "--monitor"
+    ]):
+        try:
+            hc.main()
+        except SystemExit as exc:
+            assert exc.code == 2
+        else:
+            raise AssertionError("preview monitor mode must fail closed")
+    assert "--monitor is allowed only for the production base URL" in capsys.readouterr().err
+
+
+def test_default_and_no_alert_are_read_only_but_monitor_requires_channel(monkeypatch):
     with ExitStack() as stack:
         _stub_main_checks(stack)
         alert_channel = stack.enter_context(patch.object(hc, "check_alert_channel"))
-        stack.enter_context(patch.object(hc, "write_status"))
+        write_status = stack.enter_context(patch.object(hc, "write_status"))
         stack.enter_context(patch.object(hc.sys, "argv", ["health_check.py", "--no-alert"]))
         assert hc.main() == 0
         alert_channel.assert_not_called()
+        write_status.assert_not_called()
+
+    with ExitStack() as stack:
+        _stub_main_checks(stack)
+        alert_channel = stack.enter_context(patch.object(hc, "check_alert_channel"))
+        write_status = stack.enter_context(patch.object(hc, "write_status"))
+        stack.enter_context(patch.object(hc.sys, "argv", ["health_check.py"]))
+        assert hc.main() == 0
+        alert_channel.assert_not_called()
+        write_status.assert_not_called()
 
     with ExitStack() as stack:
         _stub_main_checks(stack)
         alert_channel = stack.enter_context(patch.object(hc, "check_alert_channel"))
         stack.enter_context(patch.object(hc, "post_alert"))
         stack.enter_context(patch.object(hc, "write_status"))
-        stack.enter_context(patch.object(hc.sys, "argv", ["health_check.py"]))
+        stack.enter_context(patch.object(hc.sys, "argv", ["health_check.py", "--monitor"]))
         assert hc.main() == 0
         alert_channel.assert_called_once()
+
+
+
+def test_failed_monitor_state_keeps_bounded_secret_free_probe_receipt(monkeypatch, tmp_path):
+    state = tmp_path / "health-status.json"
+    synthetic_secret = "must-not-survive-in-state"
+    monkeypatch.setenv("MUFFINPAN_HEALTH_STATE_FILE", str(state))
+    report = hc.Report(
+        failed=[
+            (
+                "alert_channel_can_send",
+                f'{{"access_token":"{synthetic_secret}"}} Authorization: Bearer {synthetic_secret}',
+            )
+        ]
+    )
+
+    hc.write_status("failed", report)
+
+    payload = json.loads(state.read_text(encoding="utf-8"))
+    assert payload == {
+        "failures": [
+            {
+                "check": "alert_channel_can_send",
+                "reason": "alert channel is not configured for this process",
+            }
+        ],
+        "status": "failed",
+    }
+    assert synthetic_secret not in state.read_text(encoding="utf-8")
+    assert hc.read_last_status() == "failed"
+
+
+def test_unknown_probe_uses_fixed_safe_reason_without_raw_detail(monkeypatch, tmp_path):
+    state = tmp_path / "health-status.json"
+    monkeypatch.setenv("MUFFINPAN_HEALTH_STATE_FILE", str(state))
+    hc.write_status("failed", hc.Report(failed=[("new_probe", "private raw detail")]))
+
+    receipt = json.loads(state.read_text(encoding="utf-8"))["failures"][0]
+    assert receipt == {
+        "check": "new_probe",
+        "reason": "health check failed; inspect the bounded run log",
+    }
+    assert "private raw detail" not in state.read_text(encoding="utf-8")
 
 
 def test_static_headers_and_unmatched_url_are_checked():

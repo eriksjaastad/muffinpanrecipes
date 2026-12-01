@@ -4,15 +4,17 @@
 Read-only synthetic monitor. Asserts production invariants that would
 have caught the #5911 test-mode contamination incident within 60 seconds.
 Exits 0 on pass, non-zero on any failure. Preview runs are automatically
-side-effect free; production runs announce failures through
-backend/utils/alerts.py::send_alert, which fans out to every configured
-channel (Discord and email, both on every severity since #7097). Use
---no-alert to stay silent. The alert-channel configuration check runs only
-for normal production mode; preview and explicit ``--no-alert`` runs skip it.
+side-effect free. All ordinary invocations are diagnostic and never alert or
+mutate shared monitor state. A production monitor invocation must opt in with ``--monitor``; only that mode
+announces through backend/utils/alerts.py and
+persists recovery state. Preview runs can never enter monitor mode.
 
 Run modes:
-    # Manual
+    # Manual diagnostic (read-only monitor state)
     doppler run -- uv run python scripts/health_check.py
+
+    # Explicit production monitor (alerts and persists state)
+    make health-monitor
 
     # Fail on catalog drop
     uv run python scripts/health_check.py --baseline 15
@@ -1055,10 +1057,51 @@ def check_alert_channel(report: Report) -> None:
     report.check("alert_channel_can_send", _check)
 
 
+_SAFE_FAILURE_REASONS = {
+    "alert_channel_can_send": "alert channel is not configured for this process",
+    "catalog_counts_match_baseline": "catalog count or catalog agreement check failed",
+    "teaser_is_current_iso_week": "homepage teaser week check failed",
+    "this_week_renders": "current-week page rendering check failed",
+    "episode_integrity": "current episode integrity check failed",
+    "expected_episode_renders": "requested episode rendering check failed",
+    "recipe_page_images": "recipe image availability check failed",
+    "sitemap_pages": "one or more sitemap page checks failed",
+    "static_security_headers": "public security-header check failed",
+    "unmatched_url_is_404": "unmatched URL did not return the required 404",
+    "character_bios_deployed": "required character bio check failed",
+}
+_DEFAULT_SAFE_FAILURE_REASON = "health check failed; inspect the bounded run log"
+
+
+def _safe_failure_reason(check_name: str) -> str:
+    """Return an operator-useful reason that never includes exception text."""
+    return _SAFE_FAILURE_REASONS.get(check_name, _DEFAULT_SAFE_FAILURE_REASON)
+
+
+def _status_payload(status: str, report: Report | None = None) -> dict[str, object]:
+    failures = []
+    if report is not None:
+        failures = [
+            {
+                "check": re.sub(r"[^A-Za-z0-9_.:-]", "_", name)[:100],
+                "reason": _safe_failure_reason(name),
+            }
+            for name, _reason in report.failed
+        ]
+    return {"status": status, "failures": failures}
+
+
 def read_last_status() -> str | None:
-    """Return the previous run's status ('passed'/'failed'), or None if unknown."""
+    """Return the previous run status, accepting the legacy plain-text file."""
     try:
-        return _state_file().read_text(encoding="utf-8").strip() or None
+        raw = _state_file().read_text(encoding="utf-8").strip()
+        if not raw:
+            return None
+        if raw in {"passed", "failed"}:
+            return raw
+        payload = json.loads(raw)
+        status = payload.get("status") if isinstance(payload, dict) else None
+        return status if status in {"passed", "failed"} else None
     except FileNotFoundError:  # governance: allow-silent SF002: no state file yet (first run) truthfully means previous status unknown
         return None
     except Exception as e:  # governance: allow-silent SF002: state only gates the recovery notice; failure alerts never read it, and the read error is printed to stderr
@@ -1066,11 +1109,14 @@ def read_last_status() -> str | None:
         return None
 
 
-def write_status(status: str) -> None:
+def write_status(status: str, report: Report | None = None) -> None:
     try:
         path = _state_file()
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(status, encoding="utf-8")
+        path.write_text(
+            json.dumps(_status_payload(status, report), sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
     except Exception as e:
         print(f"(health state write failed: {e})", file=sys.stderr)
 
@@ -1109,10 +1155,16 @@ def main() -> int:
         "--baseline", type=int, default=15,
         help="Minimum expected catalog count. Fails if blob catalog has fewer recipes.",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--monitor",
+        action="store_true",
+        help="Enable production alerts and persisted recovery state.",
+    )
+    mode.add_argument(
         "--no-alert",
         action="store_true",
-        help="Suppress Discord alerts and persisted status writes.",
+        help="Explicit legacy spelling for the default diagnostic/read-only mode.",
     )
     parser.add_argument(
         "--expect-episode",
@@ -1130,13 +1182,15 @@ def main() -> int:
         base_url = _normalize_base_url(args.base_url)
     except ValueError as exc:
         parser.error(str(exc))
-    no_alert = args.no_alert or base_url != PRODUCTION_BASE_URL
+    if args.monitor and base_url != PRODUCTION_BASE_URL:
+        parser.error("--monitor is allowed only for the production base URL")
+    monitor_mode = args.monitor
 
     print(f"Health check against {base_url}")
-    if no_alert:
-        print("Alerts and persisted status writes: disabled")
+    if not monitor_mode:
+        print("Diagnostic mode: alerts and persisted status writes disabled")
     report = Report()
-    if not no_alert:
+    if monitor_mode:
         check_alert_channel(report)
     check_catalog_counts_match(report, args.baseline, base_url=base_url)
     check_teaser_current_week(report, base_url=base_url)
@@ -1155,21 +1209,21 @@ def main() -> int:
     print()
     print(f"Passed: {len(report.passed)}  Failed: {len(report.failed)}")
 
-    if no_alert:
+    if not monitor_mode:
         return 1 if not report.ok else 0
 
     last_status = read_last_status()
 
     if not report.ok:
         post_alert(report)
-        write_status("failed")
+        write_status("failed", report)
         return 1
 
     # Healthy — only announce recovery when the previous run was failing,
     # so steady-state passes stay silent.
     if last_status == "failed":
         post_recovery(report)
-    write_status("passed")
+    write_status("passed", report)
     return 0
 
 
