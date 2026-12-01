@@ -1814,8 +1814,15 @@ class _CloudBackend:
             raise PageReadError(f"authoritative Blob metadata failed for {key!r}: {exc}") from exc
         if meta is None:
             return None
+        expected = _normalise_etag(meta.get("etag"))
+        if not expected:
+            raise PageReadError(f"authoritative Blob metadata for {key!r} has no ETag")
         try:
-            content = _requests.get(meta["url"], timeout=15)
+            # The ETag in the query gives every Blob version its own CDN cache
+            # key: after an overwrite the CDN may keep serving the old body
+            # under the bare URL for ~60s. ``params`` merges with any query
+            # already on the URL.
+            content = _requests.get(meta["url"], params={"etag": expected}, timeout=15)
         except _requests.RequestException as exc:
             raise PageReadError(
                 f"authoritative Blob content fetch failed for {key!r}: "
@@ -1826,7 +1833,6 @@ class _CloudBackend:
                 f"authoritative Blob content for {key!r} returned HTTP {content.status_code}"
             )
         served = _normalise_etag(content.headers.get("etag"))
-        expected = _normalise_etag(meta.get("etag"))
         if not served or served != expected:
             raise PageReadError(
                 f"authoritative Blob content for {key!r} is stale "

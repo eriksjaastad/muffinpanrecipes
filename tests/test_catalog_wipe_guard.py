@@ -174,6 +174,27 @@ class TestLoadPageDistinguishesAbsentFromFailed:
                 '{"recipes": [{"slug": "newer"}]}'
             )
 
+    def test_verified_page_get_is_keyed_by_the_expected_etag(self, cloud_backend):
+        metadata = _Resp(200, {
+            "pathname": "pages/recipes.json",
+            "etag": 'W/"current-etag"',
+            "url": "https://cdn.example/pages/recipes.json?download=1",
+        })
+        current = _Resp(200, content=b"{}", headers={"etag": '"current-etag"'})
+        calls = []
+
+        def _get(url, **kwargs):
+            calls.append((url, kwargs))
+            return (metadata, current)[len(calls) - 1]
+
+        with patch("requests.get", _get):
+            cloud_backend.load_page_verified("pages/recipes.json")
+        content_url, content_kwargs = calls[1]
+        prepared = requests.Request("GET", content_url, params=content_kwargs["params"]).prepare()
+        assert prepared.url == (
+            "https://cdn.example/pages/recipes.json?download=1&etag=current-etag"
+        )
+
     def test_verified_page_rejects_a_stale_body(self, cloud_backend):
         metadata = _Resp(200, {
             "pathname": "pages/recipes.json",
