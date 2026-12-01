@@ -120,7 +120,7 @@ def render_recipes_index(recipes: list[dict]) -> str:
     <meta property="og:image:height" content="{_RECIPES_SOCIAL_IMAGE_SIZE}">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="{_RECIPES_SOCIAL_IMAGE}">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>&#x1f9c1;</text></svg>">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/assets/site.css">
     <script type="application/ld+json">{json_ld}</script>
 </head>
@@ -199,7 +199,7 @@ def render_placeholder_page(episode_id: str) -> str:
     {GA4_TAG}
     {CLARITY_TAG}
     <title>This Week's Recipe | Muffin Pan Recipes</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>&#x1f9c1;</text></svg>">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>
@@ -233,6 +233,7 @@ def render_privacy_page() -> str:
     <meta name="description" content="How Muffin Pan Recipes collects, uses, and retains visitor information.">
     <link rel="canonical" href="{PRIVACY_CANONICAL}">
     <meta property="og:url" content="{PRIVACY_CANONICAL}">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>
@@ -458,7 +459,7 @@ def render_home(recipes: list[dict], *, probe_variants: bool = True) -> str:
     </script>
 
     <!-- Favicon -->
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>\U0001f9c1</text></svg>">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <!-- Editorial Typography: Playfair Display for Serifs, Inter for Sans-Serif.
          Self-hosted via @font-face in site.css (#6433). -->
     <link rel="stylesheet" href="/assets/site.css">
