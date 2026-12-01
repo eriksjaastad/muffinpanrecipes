@@ -243,6 +243,7 @@ def test_staged_production_build_is_unaliased_and_pins_origin_sha(monkeypatch, t
         "--prod",
         "--skip-domain",
         "--yes",
+        "--force",
         "--meta",
         f"gitSha={SHA}",
         "--meta",
