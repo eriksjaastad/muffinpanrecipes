@@ -20,7 +20,8 @@ from pathlib import Path
 from fastapi import APIRouter, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from backend.publishing.analytics import CLARITY_TAG, GA4_TAG, ensure_clarity_tag
+from backend.publishing.analytics import CLARITY_TAG, GA4_TAG, ensure_clarity_tag, ensure_ga4_tag
+from backend.publishing.episode_renderer import ensure_intrinsic_image_dimensions
 from backend.publishing.static_renderer import render_home, render_recipes_index, render_sitemap
 from backend.storage import PageReadError, storage
 from backend.utils.episode_integrity import current_episode_id, episode_page_is_due
@@ -359,7 +360,9 @@ async def recipe_page(slug: str):
         )
         page, read_error = None, exc
     if page:
-        return HTMLResponse(content=_ensure_privacy_footer(ensure_clarity_tag(page)))
+        page = ensure_intrinsic_image_dimensions(page)
+        page = ensure_ga4_tag(ensure_clarity_tag(page))
+        return HTMLResponse(content=_ensure_privacy_footer(page))
 
     # Committed page: the safe fallback for a recipe Blob has not published.
     committed = _committed_page("recipes", slug, "index.html")
