@@ -184,16 +184,20 @@ def abort(store, held: Claim, *, reason: str) -> None:
         raise CatalogPublicationConflict("catalog publication claim changed before abort") from exc
 
 
-def complete(store, held: Claim) -> None:
-    """Complete exactly the currently held claim."""
-    current = _valid(store.read_catalog_publication_control())
-    if (
+def _is_normal_completion(current: dict[str, Any] | None, held: Claim) -> bool:
+    return bool(
         current
         and current["state"] == "completed"
         and current["operation_id"] == held.operation_id
         and current["version"] == held.version + 1
         and "resolution" not in current
-    ):
+    )
+
+
+def complete(store, held: Claim) -> None:
+    """Complete exactly the currently held claim."""
+    current = _valid(store.read_catalog_publication_control())
+    if _is_normal_completion(current, held):
         return
     if not current or current["state"] != "claimed":
         raise CatalogPublicationConflict("catalog publication claim is no longer active")
@@ -210,6 +214,6 @@ def complete(store, held: Claim) -> None:
         store.create_catalog_publication_control_version(held.version + 1, body)
     except PhotoControlConflict as exc:
         latest = _valid(store.read_catalog_publication_control())
-        if latest and latest["state"] == "completed" and latest["operation_id"] == held.operation_id:
+        if _is_normal_completion(latest, held):
             return
         raise CatalogPublicationConflict("catalog publication completion lost its claim") from exc

@@ -271,6 +271,30 @@ def test_exact_normal_completion_is_idempotent_but_stale_release_is_not():
         catalog_publication.complete(store, abandoned)
 
 
+def test_completion_race_does_not_accept_a_stale_release(monkeypatch):
+    store = Store()
+    held = catalog_publication.claim(store, "sunday:2026-W20:cups")
+    original_create = store.create_catalog_publication_control_version
+
+    def stale_release_wins(version, body):
+        if body.get("resolution") is None:
+            original_create(version, {
+                "control_id": "catalog",
+                "version": version,
+                "state": "completed",
+                "operation_id": held.operation_id,
+                "resolution": "released_stale",
+                "write_id": "operator-release",
+            })
+            raise catalog_publication.PhotoControlConflict("release won the CAS")
+        original_create(version, body)
+
+    monkeypatch.setattr(store, "create_catalog_publication_control_version", stale_release_wins)
+    with pytest.raises(catalog_publication.CatalogPublicationConflict, match="lost its claim"):
+        catalog_publication.complete(store, held)
+    assert store.read_catalog_publication_control()["resolution"] == "released_stale"
+
+
 def test_stale_claim_release_is_exact_and_age_gated():
     store = Store()
     catalog_publication.claim(store, "historical:job-1:publish")
