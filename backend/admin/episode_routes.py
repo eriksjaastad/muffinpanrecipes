@@ -393,6 +393,7 @@ def _recipe_not_found() -> HTMLResponse:
     {CLARITY_TAG}
     <title>Recipe not found | Muffin Pan Recipes</title>
     <meta name="robots" content="noindex">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>
@@ -433,7 +434,7 @@ def _placeholder_page(episode_id: str, in_progress: bool = False) -> str:
     {GA4_TAG}
     {CLARITY_TAG}
     <title>This Week's Recipe | Muffin Pan Recipes</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>&#x1f9c1;</text></svg>">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>

@@ -104,6 +104,14 @@
             "check": true
         },
         {
+            "src": "/favicon\\.svg",
+            "dest": "/src/favicon.svg"
+        },
+        {
+            "src": "/favicon\\.ico",
+            "dest": "/src/favicon.svg"
+        },
+        {
             "handle": "filesystem"
         },
         {

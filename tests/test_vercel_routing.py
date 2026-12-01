@@ -62,6 +62,8 @@ def test_public_routes_are_present_and_ordered() -> None:
         "/recipes\\.json",
         "/sitemap\\.xml",
         "/privacy/?$",
+        "/favicon\\.svg",
+        "/favicon\\.ico",
         None,  # {"handle": "filesystem"} has no "src" key
         "/blob-images/(.*)",
         "/assets/(.*)",
@@ -73,6 +75,26 @@ def test_public_routes_are_present_and_ordered() -> None:
 
     assert routes[3]["has"] == [{"type": "host", "value": "www.muffinpanrecipes.com"}]
     assert routes[3]["status"] == 301
+
+
+def test_shared_favicon_asset_and_root_routes() -> None:
+    routes = _routes()
+    by_source = {route.get("src"): route for route in routes}
+    favicon = (ROOT / "src/favicon.svg").read_text(encoding="utf-8")
+
+    assert 'viewBox="0 0 100 100"' in favicon
+    assert "🧁" in favicon
+    assert by_source["/favicon\\.svg"]["dest"] == "/src/favicon.svg"
+    assert by_source["/favicon\\.ico"]["dest"] == "/src/favicon.svg"
+
+
+def test_committed_public_html_uses_shared_favicon() -> None:
+    pages = [*ROOT.glob("src/**/*.html"), ROOT / "privacy/index.html"]
+
+    for page_path in pages:
+        page = page_path.read_text(encoding="utf-8")
+        assert '<link rel="icon" href="/favicon.svg" type="image/svg+xml">' in page
+        assert 'rel="icon" href="data:' not in page
 
 
 def test_indexnow_key_file_route_precedes_www_redirect_next_to_bing() -> None:

@@ -1149,7 +1149,7 @@ def render_episode_page(
     {CLARITY_TAG}
     <meta name="description" content="{seo_description_escaped}">
     <title>{title_escaped} | Muffin Pan Recipes</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>&#x1f9c1;</text></svg>">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 
     <meta property="og:type" content="article">
     <meta property="og:title" content="{title_escaped} | Muffin Pan Recipes">

@@ -528,11 +528,27 @@ def test_every_rendered_public_footer_links_privacy() -> None:
         render_recipes_index([]),
         render_episode_page(_published_episode()),
         render_placeholder_page("2026-W45"),
+        episode_routes._placeholder_page("2026-W45"),
         render_privacy_page(),
     ]
     for page in pages:
         footer = page.split("<footer", 1)[1]
         assert 'href="/privacy"' in footer
+
+
+def test_every_public_renderer_uses_shared_favicon() -> None:
+    pages = [
+        render_home([]),
+        render_recipes_index([]),
+        render_episode_page(_published_episode()),
+        render_placeholder_page("2026-W45"),
+        episode_routes._placeholder_page("2026-W45"),
+        render_privacy_page(),
+        bytes(episode_routes._recipe_not_found().body).decode(),
+    ]
+    for page in pages:
+        assert '<link rel="icon" href="/favicon.svg" type="image/svg+xml">' in page
+        assert 'rel="icon" href="data:' not in page
 
 
 def test_sitemap_lastmod_is_the_weeks_sunday() -> None:

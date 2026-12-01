@@ -17,11 +17,13 @@ ASSETS = ROOT / "src" / "assets"
 def converter_url():
     files = {
         "/muffin-converter": (ROOT / "src" / "muffin-converter.html").read_bytes(),
+        "/favicon.svg": (ROOT / "src" / "favicon.svg").read_bytes(),
         "/assets/muffin-converter.js": (ASSETS / "muffin-converter.js").read_bytes(),
         "/assets/site.css": (ASSETS / "site.css").read_bytes(),
     }
     content_types = {
         "/muffin-converter": "text/html; charset=utf-8",
+        "/favicon.svg": "image/svg+xml",
         "/assets/muffin-converter.js": "text/javascript; charset=utf-8",
         "/assets/site.css": "text/css; charset=utf-8",
     }
@@ -85,6 +87,19 @@ def test_title_uses_requested_two_line_hierarchy(
     expect(lines).to_have_count(2)
     expect(lines.nth(0)).to_have_text("Recipe to Muffin Pan")
     expect(lines.nth(1)).to_have_text("Converter")
+
+
+def test_converter_loads_shared_muffin_favicon(
+    page: Page, converter_url: str
+) -> None:
+    _open(page, converter_url)
+
+    favicon = page.locator('link[rel="icon"]')
+    expect(favicon).to_have_attribute("href", "/favicon.svg")
+    expect(favicon).to_have_attribute("type", "image/svg+xml")
+    favicon_response = page.request.get(f"{converter_url}/favicon.svg")
+    assert favicon_response.ok
+    assert favicon_response.headers["content-type"] == "image/svg+xml"
 
 
 def test_default_measured_plan_reports_complete_portions_trays_and_remainder(
