@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import copy
+import os
+import subprocess
+import sys
 
 import pytest
 from cryptography.fernet import Fernet
@@ -178,6 +181,33 @@ def test_comment_keyring_survives_jwt_and_encryption_key_rotation(monkeypatch):
     monkeypatch.setenv("JWT_SECRET", "rotated-session-secret")
     assert image_revision.open_private_text(sealed) == "Keep the muffin inside the well."
     assert image_revision.seal_private_text("new note") != sealed
+
+
+def test_comment_keyring_requires_dedicated_key_on_vercel_even_with_local_dev():
+    environment = os.environ.copy()
+    environment.pop("IMAGE_REVISION_ENCRYPTION_KEYS", None)
+    environment["VERCEL_ENV"] = "production"
+    environment["LOCAL_DEV"] = "true"
+
+    probe = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "from backend.config import config;"
+                "assert config.is_vercel and config.is_local_dev;"
+                "from backend.utils.image_revision import seal_private_text;"
+                "seal_private_text('Never use the deterministic key on Vercel.')"
+            ),
+        ],
+        env=environment,
+        timeout=10,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert probe.returncode != 0
+    assert "IMAGE_REVISION_ENCRYPTION_KEYS is required in production" in probe.stderr
 
 
 def test_worker_claim_and_completion_are_bound_to_exact_job_id():

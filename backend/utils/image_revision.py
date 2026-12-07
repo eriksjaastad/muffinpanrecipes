@@ -98,7 +98,7 @@ def _encryption_keys() -> list[tuple[str, Fernet]]:
     if not configured:
         from backend.config import config
 
-        if not config.is_local_dev:
+        if config.is_vercel or not config.is_local_dev:
             raise RuntimeError("IMAGE_REVISION_ENCRYPTION_KEYS is required in production")
         material = hashlib.sha256(b"muffin-image-revision-local-dev-key-v2").digest()
         configured = [base64.urlsafe_b64encode(material).decode("ascii")]
