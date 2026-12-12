@@ -130,6 +130,14 @@
             "dest": "/src/robots.txt"
         },
         {
+            "src": "/engineering/from-six-voices-to-one-author/?$",
+            "dest": "/src/engineering/from-six-voices-to-one-author/index.html"
+        },
+        {
+            "src": "/engineering/?$",
+            "dest": "/src/engineering/index.html"
+        },
+        {
             "src": "/about",
             "dest": "/src/about.html"
         },

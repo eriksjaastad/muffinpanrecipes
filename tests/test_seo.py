@@ -484,11 +484,13 @@ def test_sitemap_lists_catalog_recipes_and_site_roots() -> None:
     assert "<loc>https://muffinpanrecipes.com/recipes</loc>" in xml
     assert "<loc>https://muffinpanrecipes.com/this-week</loc>" in xml
     assert "<loc>https://muffinpanrecipes.com/about</loc>" in xml
+    assert "<loc>https://muffinpanrecipes.com/engineering</loc>" in xml
+    assert "<loc>https://muffinpanrecipes.com/engineering/from-six-voices-to-one-author</loc>" in xml
     assert "<loc>https://muffinpanrecipes.com/privacy</loc>" in xml
     assert "<loc>https://muffinpanrecipes.com/muffin-converter</loc>" in xml
     assert "<loc>https://muffinpanrecipes.com/recipes/savory-bacon-biscuit-rounds</loc>" in xml
     assert "<loc>https://muffinpanrecipes.com/recipes/spinach-feta-egg-bites</loc>" in xml
-    assert xml.count("<url>") == 8  # 6 site roots + 2 recipes; slug-less entry skipped
+    assert xml.count("<url>") == 10  # 8 site pages + 2 recipes; slug-less entry skipped
 
 
 def test_stored_this_week_page_gets_privacy_footer_before_response() -> None:
@@ -563,14 +565,14 @@ def test_sitemap_falls_back_to_static_catalog_when_blob_empty() -> None:
     with patch.object(episode_routes.storage, "load_page", return_value=None):
         resp = asyncio.run(episode_routes.sitemap_xml())
     xml = bytes(resp.body).decode()
-    # Pin to the real static seed file: 4 site roots + one URL per seed recipe
+    # Pin to the real static seed file: 8 site pages + one URL per seed recipe
     static = json.loads(
         (episode_routes.Path(episode_routes.__file__).resolve().parents[2]
          / "src" / "recipes.json").read_text()
     )
     seed_count = len([r for r in static["recipes"] if r.get("slug")])
     assert seed_count >= 10  # guard: the seed file itself went missing/empty
-    assert xml.count("<url>") == 6 + seed_count  # site roots + seeds
+    assert xml.count("<url>") == 8 + seed_count  # site roots + seeds
     assert "spinach-feta-egg-bites" in xml
 
 
@@ -616,7 +618,7 @@ def test_sitemap_empty_catalog_is_still_a_valid_roots_only_sitemap() -> None:
     """A well-formed empty catalog is not an error."""
     with patch.object(episode_routes.storage, "load_page", return_value='{"recipes": []}'):
         resp = asyncio.run(episode_routes.sitemap_xml())
-    assert bytes(resp.body).decode().count("<url>") == 6
+    assert bytes(resp.body).decode().count("<url>") == 8
 
 
 # ---------------------------------------------------------------------------

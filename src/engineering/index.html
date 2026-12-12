@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- Google tag (gtag.js) — keep in sync with backend/publishing/analytics.py. -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-05P73D3237"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+
+      gtag('config', 'G-05P73D3237');
+    </script>
+    <!-- Microsoft Clarity (cookieless; Strict masking) -->
+    <script>
+      (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+      })(window, document, "clarity", "script", "zkh9rstfxq");
+      window.clarity("consentv2", {ad_Storage: "denied", analytics_Storage: "denied"});
+    </script>
+
+    <title>Inside the Oven | Engineering at Muffin Pan Recipes</title>
+    <meta name="description"
+        content="Inside the technology behind Muffin Pan Recipes: a Python editorial pipeline, seven scheduled stages, AI characters, static pages, and one weekly release.">
+    <link rel="canonical" href="https://muffinpanrecipes.com/engineering">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://muffinpanrecipes.com/engineering">
+    <meta property="og:title" content="Inside the Oven | Engineering at Muffin Pan Recipes">
+    <meta property="og:description"
+        content="A Python editorial pipeline, seven scheduled stages, AI characters, static pages, and one weekly release.">
+    <meta property="og:image" content="https://muffinpanrecipes.com/assets/images/classic-blueberry-muffins.webp">
+    <meta property="og:image:width" content="1024">
+    <meta property="og:image:height" content="1024">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:url" content="https://muffinpanrecipes.com/engineering">
+    <meta name="twitter:title" content="Inside the Oven | Engineering at Muffin Pan Recipes">
+    <meta name="twitter:description" content="The technology that turns a Monday idea into a Sunday recipe.">
+    <meta name="twitter:image" content="https://muffinpanrecipes.com/assets/images/classic-blueberry-muffins.webp">
+
+    <!-- Structured data: a CollectionPage whose author is the human who built it. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      "@id": "https://muffinpanrecipes.com/engineering#page",
+      "url": "https://muffinpanrecipes.com/engineering",
+      "name": "Inside the Oven: Engineering at Muffin Pan Recipes",
+      "author": { "@type": "Person", "name": "Erik Sjaastad" },
+      "isPartOf": { "@id": "https://muffinpanrecipes.com/#website" }
+    }
+    </script>
+
+    <!-- Favicon -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/assets/site.css">
+</head>
+
+<body>
+    <nav class="site-nav">
+        <a href="/" class="site-nav__back">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+            Home
+        </a>
+    </nav>
+
+    <main class="site-main engineering-index">
+        <div class="page-head">
+            <p class="page-head__eyebrow">Engineering at Muffin Pan Recipes</p>
+            <h1 class="page-head__title">A bakery sitcom with a deployment pipeline</h1>
+            <p class="page-head__sub">The visible part is six coworkers in a group chat. Underneath is a Python system trying to get one recipe safely onto the internet every Sunday.</p>
+        </div>
+
+        <p class="about-copy engineering-lede">Muffin Pan Recipes is built like a tiny publication, not a one-shot content generator. A recipe moves through a week of scheduled jobs. Each stage reads the work already done, adds one bounded piece, and hands a structured result to the next stage.</p>
+
+        <section aria-labelledby="stack-heading">
+            <p class="section-kicker">What runs underneath</p>
+            <h2 class="about-heading" id="stack-heading">Seven days, four layers, one finished page</h2>
+            <div class="engineering-stack">
+                <article class="engineering-stack__card">
+                    <p class="engineering-stack__number">Layer 1</p>
+                    <h3>Python orchestration</h3>
+                    <p>FastAPI receives the Monday-through-Sunday schedule. Each stage is independently testable and writes its result to shared episode state for the rest of the week.</p>
+                </article>
+                <article class="engineering-stack__card">
+                    <p class="engineering-stack__number">Layer 2</p>
+                    <h3>One author, the day&apos;s roster</h3>
+                    <p>An author model writes the day's whole exchange with the participating characters&apos; biographies, voice references, recent memories, recipe facts, and that day's assignment in view.</p>
+                </article>
+                <article class="engineering-stack__card">
+                    <p class="engineering-stack__number">Layer 3</p>
+                    <h3>Blob-first recipe pages, committed fallback</h3>
+                    <p>Episode data and the recipe catalog live in Vercel Blob object storage. Recipe-detail requests go through FastAPI, which serves verified Blob HTML first and uses the committed static HTML page when no Blob page is available.</p>
+                </article>
+                <article class="engineering-stack__card">
+                    <p class="engineering-stack__number">Layer 4</p>
+                    <h3>Vercel at the edge</h3>
+                    <p>Scheduled functions run the weekly pipeline. A reviewed production build is staged, health-checked, and promoted without building the same commit twice.</p>
+                </article>
+            </div>
+        </section>
+
+        <section class="engineering-flow" aria-labelledby="flow-heading">
+            <p class="section-kicker">The weekly handoff</p>
+            <h2 class="about-heading" id="flow-heading">The recipe grows one decision at a time</h2>
+            <ol class="engineering-flow__list">
+                <li><strong>Monday:</strong> choose the concept and generate a recipe that really uses a muffin pan.</li>
+                <li><strong>Tuesday:</strong> review the recipe and continue the bakery conversation.</li>
+                <li><strong>Wednesday:</strong> direct the photography against the actual recipe.</li>
+                <li><strong>Thursday–Saturday:</strong> write, edit, judge, and prepare the page.</li>
+                <li><strong>Sunday:</strong> publish the episode and catalog entry, then verify the reader-facing result.</li>
+            </ol>
+        </section>
+
+        <section aria-labelledby="stories-heading">
+        <p class="section-kicker">The stories behind the system</p>
+        <h2 class="about-heading" id="stories-heading">Start with the voices</h2>
+        <ul class="engineering-list">
+            <li class="engineering-list__item">
+                <p class="engineering-list__status">Field note</p>
+                <h3 class="engineering-list__title"><a href="/engineering/from-six-voices-to-one-author">From six voices to one author</a></h3>
+                <p class="engineering-list__desc">The first architecture gave every character a separate brain. It still made them sound alike. Here is what 917 lines revealed, and why the smaller system worked better.</p>
+            </li>
+        </ul>
+        </section>
+
+        <div class="about-disclosure">
+            <h2 class="about-disclosure__title">Built deliberately, explained plainly</h2>
+            <p class="about-copy">These pages are written by Erik Sjaastad, the human who builds and runs the site. They explain what the system actually does, including the experiments that failed.</p>
+            <p class="about-copy">Want the less technical tour? Meet the bakery on <a href="/about">the About page</a>.</p>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <p class="site-footer__motto">The struggle is the story.</p>
+        <p class="site-footer__copy"><a href="/about">About</a> &middot; <a href="/privacy">Privacy</a> &middot; &copy; 2026 Muffin Pan Recipes</p>
+    </footer>
+</body>
+
+</html>

@@ -119,5 +119,5 @@ def test_week_off_note_not_in_sitemap():
 
     xml = render_sitemap([])
     assert "week-off" not in xml.lower()
-    assert xml.count("<url>") == 6  # home, /recipes, /this-week, /about, /privacy, /muffin-converter
+    assert xml.count("<url>") == 8  # home, /recipes, /this-week, /about, /engineering, field note, /privacy, /muffin-converter
     assert "https://muffinpanrecipes.com/muffin-converter" in xml
