@@ -68,6 +68,8 @@ def test_public_routes_are_present_and_ordered() -> None:
         "/blob-images/(.*)",
         "/assets/(.*)",
         "/robots\\.txt",
+        "/engineering/from-six-voices-to-one-author/?$",
+        "/engineering/?$",
         "/about",
         "/muffin-converter",
         "/(.*)",
@@ -251,6 +253,20 @@ def test_homepage_and_recipe_pages_are_served_by_the_lambda_before_static_files(
         assert len(matches) == 1 and matches[0] < handle_index, src
         assert routes[matches[0]] == {"src": src, "dest": "backend/admin/app.py"}
     assert not any(route.get("dest") == "/src/index.html" for route in routes)
+
+
+def test_engineering_routes_serve_committed_static_pages() -> None:
+    routes = _routes()
+    expected = {
+        "/engineering/?$": "/src/engineering/index.html",
+        "/engineering/from-six-voices-to-one-author/?$":
+            "/src/engineering/from-six-voices-to-one-author/index.html",
+    }
+
+    found = {route.get("src"): route.get("dest") for route in routes}
+    assert {source: found.get(source) for source in expected} == expected
+    for dest in expected.values():
+        assert (ROOT / dest.lstrip("/")).is_file()
 
 
 def test_about_route_exists() -> None:

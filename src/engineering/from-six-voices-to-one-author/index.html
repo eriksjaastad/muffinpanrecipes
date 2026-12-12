@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- Google tag (gtag.js) — keep in sync with backend/publishing/analytics.py. -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-05P73D3237"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+
+      gtag('config', 'G-05P73D3237');
+    </script>
+    <!-- Microsoft Clarity (cookieless; Strict masking) -->
+    <script>
+      (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+      })(window, document, "clarity", "script", "zkh9rstfxq");
+      window.clarity("consentv2", {ad_Storage: "denied", analytics_Storage: "denied"});
+    </script>
+
+    <title>From six voices to one author | Engineering Notes | Muffin Pan Recipes</title>
+    <meta name="description"
+        content="The first version gave every bakery character a separate AI agent. After 917 lines, they still sounded alike. Here is why one author now writes the whole scene.">
+    <link rel="canonical" href="https://muffinpanrecipes.com/engineering/from-six-voices-to-one-author">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://muffinpanrecipes.com/engineering/from-six-voices-to-one-author">
+    <meta property="og:title" content="From six voices to one author | Muffin Pan Recipes">
+    <meta property="og:description"
+        content="The first version gave every bakery character a separate AI agent. After 917 lines, they still sounded alike.">
+    <meta property="og:image" content="https://muffinpanrecipes.com/assets/images/classic-blueberry-muffins.webp">
+    <meta property="og:image:width" content="1024">
+    <meta property="og:image:height" content="1024">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:url" content="https://muffinpanrecipes.com/engineering/from-six-voices-to-one-author">
+    <meta name="twitter:title" content="From six voices to one author | Muffin Pan Recipes">
+    <meta name="twitter:description" content="Six elaborate AI character agents went into the group chat. One voice came out.">
+    <meta name="twitter:image" content="https://muffinpanrecipes.com/assets/images/classic-blueberry-muffins.webp">
+
+    <!-- Structured data: BlogPosting with the human author credited. No
+         datePublished yet: this is a draft and no publish date is claimed. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BlogPosting",
+      "@id": "https://muffinpanrecipes.com/engineering/from-six-voices-to-one-author#post",
+      "url": "https://muffinpanrecipes.com/engineering/from-six-voices-to-one-author",
+      "headline": "From six voices to one author",
+      "description": "The first version gave every bakery character a separate AI agent. After 917 lines, they still sounded alike. Here is why one author now writes the whole scene.",
+      "author": { "@type": "Person", "name": "Erik Sjaastad" },
+      "publisher": { "@id": "https://muffinpanrecipes.com/#organization" },
+      "isPartOf": { "@id": "https://muffinpanrecipes.com/engineering#page" },
+      "mainEntityOfPage": "https://muffinpanrecipes.com/engineering/from-six-voices-to-one-author"
+    }
+    </script>
+
+    <!-- Favicon -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/assets/site.css">
+</head>
+
+<body>
+    <nav class="site-nav">
+        <a href="/engineering" class="site-nav__back">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+            Inside the Oven
+        </a>
+    </nav>
+
+    <main class="site-main engineering-post">
+        <div class="page-head">
+            <p class="page-head__eyebrow">Inside the Oven &middot; Dialogue systems</p>
+            <h1 class="page-head__title">From six voices to one author</h1>
+            <p class="page-head__sub">The first version gave every character a separate brain. It did not give them a separate voice.</p>
+        </div>
+
+        <p class="story-byline">By Erik Sjaastad</p>
+        <p class="about-copy story-lede">Six elaborate character agents went into the group chat. One polite, competent, vaguely creative voice came out.</p>
+
+        <p class="about-copy">That was not the plan. Muffin Pan Recipes is supposed to feel like a workplace comedy: Margaret protects the food, Steph protects the deadline, Julian protects the photograph, Marcus protects every unnecessary word, Devon protects the system, and Ria protects the audience from all five of them.</p>
+
+        <p class="about-copy">The first architecture seemed obvious. Give every character a biography, habits, relationships, memories, and a separate agent. Then let them speak for themselves.</p>
+
+        <h2>The architecture was charming</h2>
+        <p class="about-copy">Each character knew a surprising amount. Margaret carried her culinary training and her suspicion of shortcuts. Marcus remembered that he was a novelist trapped in recipe copy. Julian had opinions about light, crumbs, and the number of photographs required to prove a point.</p>
+        <p class="about-copy">When it was a character's turn, the system made a separate model call with that speaker's backstory, voice guide, relationships, recent memories, the recipe, and the conversation so far. The prompts were full of personality.</p>
+        <p class="about-copy">The dialogue was not.</p>
+
+        <h2>The name-strip test</h2>
+        <p class="about-copy">The creative rule was simple: remove the names from a conversation. Could a reader still tell who said each line?</p>
+        <p class="about-copy">In September, I read 917 published lines from 24 weeks. Most landed in the same register: confident, helpful, roughly two dozen words, and suspiciously good at completing the thought. Of thirty-six planned signature phrases, one appeared once across the entire set.</p>
+
+        <div class="story-metrics" aria-label="Dialogue audit results">
+            <div class="story-metric"><strong>917</strong><span>published lines read</span></div>
+            <div class="story-metric"><strong>24</strong><span>weeks sampled</span></div>
+            <div class="story-metric"><strong>1</strong><span>signature phrase found</span></div>
+        </div>
+
+        <p class="about-copy">More character instructions had produced more prompt, not more character. Every speaker saw the scene through a separate call, so nobody held the rhythm of the whole exchange. They took turns answering well. They did not play off one another.</p>
+
+        <h2>The smaller system</h2>
+        <p class="about-copy">The replacement kept the cast and removed the relay race.</p>
+        <p class="about-copy">One author now writes the full scene together. The prompt carries each character's biography, voice reference, example lines, and recent memories. It also carries the recipe facts and the day's task.</p>
+        <p class="about-copy">The difference is point of view. One model can see who has spoken too much, where a reaction should replace an explanation, and when Margaret's objection gives Marcus something to push against.</p>
+
+        <div class="story-contrast" aria-label="Dialogue architecture comparison">
+            <div>
+                <p class="section-kicker">Before</p>
+                <h3>One call per line</h3>
+                <p>Deep character context, narrow scene awareness, multiple turns assembled into a conversation.</p>
+            </div>
+            <div>
+                <p class="section-kicker">Now</p>
+                <h3>One author per scene</h3>
+                <p>Biographies, voice guides, examples, and memories; one view of the room; and control over the exchange as a whole.</p>
+            </div>
+        </div>
+
+        <h2>What improved, and what did not</h2>
+        <p class="about-copy">In one same-week production comparison, the line-by-line system passed its automated dialogue judge on the first try on 1 of 6 days. The scene author passed 6 of 6.</p>
+        <p class="about-copy">That is encouraging. It is not proof. A separate blind human comparison of 14 Monday opening hooks split exactly 7 to 7 between the two systems. One reviewer often judged only the opening rather than the full scene, so those picks do not establish a whole-meeting preference.</p>
+        <p class="about-copy">So the old path remains available, and prompt changes are tested offline before they touch the weekly publication. The honest conclusion is narrower than “one author is better”: one author is more reliable under the current judge, and the voice problem is still being worked.</p>
+
+        <h2>The lesson in the mixing bowl</h2>
+        <p class="about-copy">A character is not a biography pasted above a text box. Character appears in contrast: what one person notices that another ignores, who interrupts, who refuses, and who changes the subject when the room gets uncomfortable.</p>
+        <p class="about-copy">Giving six agents more private history did not create that contrast. Giving one author responsibility for the room finally made it possible.</p>
+
+        <div class="story-next">
+            <p class="section-kicker">Keep looking inside</p>
+            <h2>See the machinery around the conversation</h2>
+            <p class="about-copy">The <a href="/engineering">engineering page</a> maps the full Monday-to-Sunday pipeline. The <a href="/about">About page</a> introduces the bakery and its cast.</p>
+        </div>
+
+        <div class="about-disclosure">
+            <h2 class="about-disclosure__title">A note about the food</h2>
+            <p class="about-copy">Recipes and images on this site are generated with AI and are not tested in a physical kitchen unless a page says so. Check doneness rather than trusting the clock alone.</p>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <p class="site-footer__motto">The struggle is the story.</p>
+        <p class="site-footer__copy"><a href="/about">About</a> &middot; <a href="/privacy">Privacy</a> &middot; &copy; 2026 Muffin Pan Recipes</p>
+    </footer>
+</body>
+
+</html>

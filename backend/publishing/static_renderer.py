@@ -18,6 +18,8 @@ from backend.publishing.episode_renderer import SEO_DESCRIPTION_MAX_LENGTH, _seo
 SITE_BASE = "https://muffinpanrecipes.com"
 RECIPES_CANONICAL = f"{SITE_BASE}/recipes"
 ABOUT_CANONICAL = f"{SITE_BASE}/about"
+ENGINEERING_CANONICAL = f"{SITE_BASE}/engineering"
+ENGINEERING_POST_CANONICAL = f"{ENGINEERING_CANONICAL}/from-six-voices-to-one-author"
 PRIVACY_CANONICAL = f"{SITE_BASE}/privacy"
 MUFFIN_CONVERTER_CANONICAL = f"{SITE_BASE}/muffin-converter"
 CATEGORY_ORDER = ["Breakfast", "Savory", "Sweet", "Party"]
@@ -167,6 +169,8 @@ def render_sitemap(recipes: list[dict]) -> str:
         f"  <url><loc>{RECIPES_CANONICAL}</loc></url>",
         f"  <url><loc>{SITE_BASE}/this-week</loc></url>",
         f"  <url><loc>{ABOUT_CANONICAL}</loc></url>",
+        f"  <url><loc>{ENGINEERING_CANONICAL}</loc></url>",
+        f"  <url><loc>{ENGINEERING_POST_CANONICAL}</loc></url>",
         f"  <url><loc>{PRIVACY_CANONICAL}</loc></url>",
         f"  <url><loc>{MUFFIN_CONVERTER_CANONICAL}</loc></url>",
     ]

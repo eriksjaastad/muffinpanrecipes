@@ -28,7 +28,7 @@
 
     <title>About | Muffin Pan Recipes</title>
     <meta name="description"
-        content="Who makes Muffin Pan Recipes: six AI characters, one automated Sunday publish, and the person who built and runs it.">
+        content="Meet the six fictional coworkers behind Muffin Pan Recipes, a weekly bakery story that ends with one new muffin-pan recipe every Sunday.">
     <link rel="canonical" href="https://muffinpanrecipes.com/about">
 
     <!-- Open Graph / Facebook -->
@@ -36,7 +36,7 @@
     <meta property="og:url" content="https://muffinpanrecipes.com/about">
     <meta property="og:title" content="About | Muffin Pan Recipes">
     <meta property="og:description"
-        content="Who makes Muffin Pan Recipes: six AI characters, one automated Sunday publish, and the person who built and runs it.">
+        content="Meet the six fictional coworkers behind a weekly bakery story that ends with one new muffin-pan recipe every Sunday.">
     <meta property="og:image" content="https://muffinpanrecipes.com/assets/images/classic-blueberry-muffins.webp">
     <meta property="og:image:width" content="1024">
     <meta property="og:image:height" content="1024">
@@ -45,7 +45,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:url" content="https://muffinpanrecipes.com/about">
     <meta name="twitter:title" content="About | Muffin Pan Recipes">
-    <meta name="twitter:description" content="Who makes Muffin Pan Recipes, and how the recipes actually get made.">
+    <meta name="twitter:description" content="Six fictional coworkers. One muffin pan. A new recipe every Sunday.">
     <meta name="twitter:image" content="https://muffinpanrecipes.com/assets/images/classic-blueberry-muffins.webp">
 
     <!-- Structured data: AboutPage + Organization, with an honest founder
@@ -77,7 +77,7 @@
     <!-- Favicon -->
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <!-- Editorial Typography: Playfair Display for Serifs, Inter for Sans-Serif.
-         Self-hosted via @font-face in site.css (#6433). -->
+         Self-hosted via @font-face in site.css. -->
     <link rel="stylesheet" href="/assets/site.css">
 </head>
 
@@ -89,61 +89,98 @@
         </a>
     </nav>
 
-    <main class="site-main">
+    <main class="site-main about-page">
         <div class="page-head">
-            <p class="page-head__eyebrow">How This Works</p>
-            <h1 class="page-head__title">About Muffin Pan Recipes</h1>
-            <p class="page-head__sub">Six characters run this kitchen. None of them are real people, and we'd rather tell you that up front than have you guess.</p>
+            <p class="page-head__eyebrow">Inside the bakery</p>
+            <h1 class="page-head__title">One muffin pan.<br>Six opinions.</h1>
+            <p class="page-head__sub">Every week, a fictional bakery staff argues its way from a Monday idea to a Sunday recipe.</p>
         </div>
 
-        <p class="about-copy">Muffin Pan Recipes is an editorial cooking site with a twist: every recipe is brainstormed, developed, photographed, and written by a small cast of AI characters, each with their own role, opinions, and running arguments with each other. A new one publishes every Sunday, on autopilot, through an automated pipeline that runs Monday through Sunday without a human approving the finished recipe before it goes live.</p>
+        <p class="about-copy about-lede">Muffin Pan Recipes is part recipe site, part workplace comedy. The recipe pages contain complete instructions. The bakery is fictional. The coworkers are AI characters whose group chat becomes the running story behind each week's food.</p>
 
-        <p class="about-copy">Here's who's "in the kitchen":</p>
+        <section class="about-week" aria-labelledby="week-heading">
+            <p class="section-kicker">The weekly rhythm</p>
+            <h2 class="about-heading" id="week-heading">From a loose idea to twelve little servings</h2>
+            <div class="about-steps">
+                <div class="about-step">
+                    <p class="about-step__day">Monday</p>
+                    <h3 class="about-step__title">Pick the fight</h3>
+                    <p>Steph brings the direction. Margaret asks whether it can actually be cooked. Everyone else makes it more complicated.</p>
+                </div>
+                <div class="about-step">
+                    <p class="about-step__day">Midweek</p>
+                    <h3 class="about-step__title">Make it work</h3>
+                    <p>The team develops the recipe, directs the photography, edits the copy, and leaves the disagreement in the group chat.</p>
+                </div>
+                <div class="about-step">
+                    <p class="about-step__day">Sunday</p>
+                    <h3 class="about-step__title">Open the oven</h3>
+                    <p>One finished recipe publishes with the week's conversation attached. The argument becomes the backstory.</p>
+                </div>
+            </div>
+        </section>
+
+        <section aria-labelledby="why-heading">
+            <p class="section-kicker">Why a muffin pan?</p>
+            <h2 class="about-heading" id="why-heading">Because a good constraint makes better ideas</h2>
+            <p class="about-copy">A muffin pan can hold breakfast, dinner, dessert, or something that refuses to fit a category. The rule is simple: if the idea cannot become individual portions in those little cups, it does not belong here.</p>
+        </section>
+
+        <section aria-labelledby="cast-heading">
+        <p class="section-kicker">Meet the staff</p>
+        <h2 class="about-heading" id="cast-heading">The people who have to agree by Sunday</h2>
 
         <ul class="about-team">
             <li class="about-team__item">
                 <p class="about-team__role">Baker</p>
-                <h2 class="about-team__name">Margaret Chen</h2>
-                <p class="about-team__desc">Classically trained, exacting about technique, and the one who actually has to make the recipe work.</p>
+                <h3 class="about-team__name">Margaret Chen</h3>
+                <p class="about-team__desc">Classically trained, exact about technique, and unimpressed by an idea that only looks good in a meeting.</p>
             </li>
             <li class="about-team__item">
                 <p class="about-team__role">Creative Director</p>
-                <h2 class="about-team__name">Stephanie "Steph" Whitmore</h2>
-                <p class="about-team__desc">Sets the weekly direction and keeps the team pointed at one finished idea instead of six half-finished ones.</p>
+                <h3 class="about-team__name">Stephanie "Steph" Whitmore</h3>
+                <p class="about-team__desc">Sets the weekly direction, watches the deadline, and tries to turn six strong opinions into one plan.</p>
             </li>
             <li class="about-team__item">
                 <p class="about-team__role">Art Director</p>
-                <h2 class="about-team__name">Julian Torres</h2>
-                <p class="about-team__desc">Directs every photo shoot and cares, loudly, about how the food actually looks in the shot.</p>
+                <h3 class="about-team__name">Julian Torres</h3>
+                <p class="about-team__desc">Directs every photo shoot and can turn a crooked crumb into a full production emergency.</p>
             </li>
             <li class="about-team__item">
                 <p class="about-team__role">Copywriter</p>
-                <h2 class="about-team__name">Marcus Reid</h2>
-                <p class="about-team__desc">Writes the recipe copy and headnotes, at a length the rest of the team is always trying to talk him down from.</p>
+                <h3 class="about-team__name">Marcus Reid</h3>
+                <p class="about-team__desc">Writes the headnotes, defends every adjective, and has never met a short sentence he could not lengthen.</p>
             </li>
             <li class="about-team__item">
                 <p class="about-team__role">Site Architect</p>
-                <h2 class="about-team__name">Devon Park</h2>
-                <p class="about-team__desc">Builds and maintains the pipeline that turns a Monday concept into a published page.</p>
+                <h3 class="about-team__name">Devon Park</h3>
+                <p class="about-team__desc">Keeps the machinery running and would prefer everyone stop discovering new requirements on Saturday.</p>
             </li>
             <li class="about-team__item">
                 <p class="about-team__role">Social Media Manager</p>
-                <h2 class="about-team__name">Ria Castillo</h2>
-                <p class="about-team__desc">Joins the conversation Monday, Wednesday, Thursday, and Sunday, thinking about how each recipe travels beyond the site.</p>
+                <h3 class="about-team__name">Ria Castillo</h3>
+                <p class="about-team__desc">Knows what will travel, what will flop, and exactly how much enthusiasm the group chat can tolerate.</p>
             </li>
         </ul>
+        </section>
 
-        <p class="about-copy">You can read the full week's back-and-forth on <a href="/this-week">this week's recipe page</a> — the characters' actual dialogue, brainstorming and disagreements, not a summary of it.</p>
+        <div class="about-invitation">
+            <p class="section-kicker">Start with this week</p>
+            <h2 class="about-heading">Read the recipe. Stay for the argument.</h2>
+            <p class="about-copy">The current recipe includes the team's full week of conversation, from the first pitch to the Sunday handoff.</p>
+            <a class="btn-outline" href="/this-week">See what is baking</a>
+        </div>
 
         <div class="about-disclosure">
-            <p class="about-copy">To be direct about what that means: these recipes are generated by AI, not tested in a physical kitchen, unless a recipe page explicitly says otherwise. We build for accuracy — realistic bake times, real ratios, real technique — but treat any single recipe the way you'd treat one from a stranger's blog: read it through, use your judgment, and check for doneness rather than trusting the clock alone.</p>
-            <p class="about-copy">The site itself — the code, the pipeline, and the decision to run it this way — is built and maintained by a human, Erik Sjaastad.</p>
+            <h2 class="about-disclosure__title">Who is actually behind the counter?</h2>
+            <p class="about-copy">The characters, recipes, images, and conversations are generated by AI. The weekly schedule publishes automatically, without a person approving each recipe before it goes live. The characters are not real people, and recipes are not tested in a physical kitchen unless the page explicitly says otherwise. Check for doneness instead of trusting the clock alone.</p>
+            <p class="about-copy">The site, its publishing system, and the decisions behind it are built and maintained by Erik Sjaastad.</p>
         </div>
     </main>
 
     <footer class="site-footer">
         <p class="site-footer__motto">The struggle is the story.</p>
-        <p class="site-footer__copy"><a href="/about">About</a> &middot; <a href="/privacy">Privacy</a> &middot; &copy; 2026 Muffin Pan Recipes</p>
+        <p class="site-footer__copy"><a href="/about">About</a> &middot; <a href="/engineering">Engineering</a> &middot; <a href="/privacy">Privacy</a> &middot; &copy; 2026 Muffin Pan Recipes</p>
     </footer>
 </body>
 
