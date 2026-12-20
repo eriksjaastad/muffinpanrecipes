@@ -180,7 +180,7 @@ def _remote_state(remote: str, cached_commits: dict | None = None) -> dict:
 
 
 def list_images(blob: _CloudBackend) -> list[dict]:
-    """Return the complete production ``images/`` listing."""
+    """Return the newest production version of every ``images/`` pathname."""
     images: list[dict] = []
     cursor = None
     for _ in range(MAX_LIST_PAGES):
@@ -190,7 +190,21 @@ def list_images(blob: _CloudBackend) -> list[dict]:
         if not page.get("hasMore"):
             if not images:
                 raise MirrorError("Blob listing returned no images")
-            return images
+            # Vercel Blob can retain multiple versions with the same pathname.
+            # Only the newest version is live; treating older versions as
+            # current makes the incremental mirror re-copy them forever.
+            current: dict[str, dict] = {}
+            order: dict[str, tuple[str, str]] = {}
+            for image in images:
+                pathname = str(image.get("pathname") or "")
+                version_order = (
+                    str(image.get("uploadedAt") or ""),
+                    _source_fingerprint(image),
+                )
+                if version_order > order.get(pathname, ("", "")):
+                    current[pathname] = image
+                    order[pathname] = version_order
+            return list(current.values())
     raise MirrorError(f"Blob listing did not finish within {MAX_LIST_PAGES} pages")
 
 

@@ -255,3 +255,21 @@ def test_inventory_reports_only_aggregate_non_secret_fields():
         "bytes": 3,
         "extensions": {"png": 1, "webp": 1},
     }
+
+
+def test_listing_keeps_only_newest_version_of_each_pathname():
+    old = _image("images/hero.webp", b"old", "2026-10-27T00:00:00Z")
+    current = _image("images/hero.webp", b"new", "2026-10-28T00:00:00Z")
+    other = _image("images/other.webp", b"other", "2026-10-27T00:00:00Z")
+    blob = MagicMock()
+    blob._list_page.return_value = {
+        "blobs": [current, other, old],
+        "hasMore": False,
+    }
+
+    images = mirror_blob_images.list_images(blob)
+
+    assert {image["pathname"]: image["body"] for image in images} == {
+        "images/hero.webp": b"new",
+        "images/other.webp": b"other",
+    }
