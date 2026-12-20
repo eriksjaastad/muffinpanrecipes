@@ -3245,24 +3245,36 @@ def _write_featured_photo(ep: dict, approved: dict, concept: str, episode_id: st
             break
 
 
+def _automatic_sunday_reshoot_allowed(view: photo_review.ControlView) -> bool:
+    """Keep legacy sets retryable, but honor an explicit frozen no-retry verdict."""
+    snapshot = photo_review.request_snapshot(view.request)
+    photography = (snapshot or {}).get("photography_data") or {}
+    rounds = photography.get("rounds") if isinstance(photography, dict) else None
+    latest = rounds[-1] if isinstance(rounds, list) and rounds else None
+    evaluation = latest.get("vision_evaluation") if isinstance(latest, dict) else None
+    return not (isinstance(evaluation, dict) and evaluation.get("retry_eligible") is False)
+
+
 def _claim_photo_for_sunday(
     episode_id: str, ep: dict, concept: str, *, shoot_deadline: float,
 ) -> photo_review.ControlView:
     """Sunday's publication claim (#7936), with one automatic reshoot (#8606).
 
-    An awaiting set with no usable frozen team winner gets one whole-set
-    reshoot through the dashboard's call cap and in-flight marker, then the
-    claim is tried again on the episode re-read after it. A rejection never
-    reshoots. ``ep`` is refreshed in place, so the caller holds the episode
-    the claim was made against. Raises PhotoHold when no usable winner results
-    (nothing is claimed, nothing is published) and PublicationUnderway when
-    another run froze the week meanwhile.
+    An awaiting retryable (or legacy) set with no usable frozen team winner
+    gets one whole-set reshoot through the dashboard's call cap and in-flight
+    marker, then the claim is tried again on the episode re-read after it. An
+    explicit non-retryable evaluation and a rejection never reshoot. ``ep`` is
+    refreshed in place, so the caller holds the episode the claim was made
+    against. Raises PhotoHold when no usable winner results (nothing is
+    claimed, nothing is published) and PublicationUnderway when another run
+    froze the week meanwhile.
     """
     try:
         return photo_review.claim_for_publication(storage, episode_id, ep, allow_team_fallback=True)
     except photo_review.PhotoHold as hold:
         # Only an undecided set reshoots: an approval Erik made is never voided.
-        if hold.view.state != photo_review.AWAITING:
+        if (hold.view.state != photo_review.AWAITING
+                or not _automatic_sunday_reshoot_allowed(hold.view)):
             raise
         image_set_id = hold.view.image_set_id
     problem = None

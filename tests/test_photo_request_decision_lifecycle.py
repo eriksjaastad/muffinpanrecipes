@@ -315,12 +315,39 @@ def _sunday_reshooting(store, orch, clock=None, failure_effect=None):
         return _sunday(store, failure_effect=failure_effect)
 
 
-@pytest.mark.parametrize("review_status", ["unavailable", "failed"])
-def test_sunday_reshoots_display_winner_without_explicit_team_recommendation(tmp_path, review_status):
+def test_sunday_preserves_set_when_frozen_review_is_not_retryable(tmp_path):
+    wed = wednesday_stage()
+    wed["confirmed_winner"]["team_recommended"] = False
+    wed["confirmed_winner"]["automated_review_status"] = "unavailable"
+    wed["photography_data"]["rounds"][-1]["vision_evaluation"] = {
+        "passed": False,
+        "review_status": "unavailable",
+        "retry_eligible": False,
+    }
+    store = _Store({EP_ID: _episode(wed)})
+    register(EP_ID, wed, store)
+    original_set = _control(store)["request"]["image_set_id"]
+    orch = MagicMock()
+
+    env = _sunday_reshooting(store, orch)
+
+    assert json.loads(env.result.body)["status"] == "awaiting_photo_approval"
+    orch.return_value._execute_stage_photography.assert_not_called()
+    assert _control(store)["request"]["image_set_id"] == original_set
+    assert not _control(store).get("reshoots", {}).get("calls_used")
+    env.failure.assert_not_called()
+
+
+def test_sunday_reshoots_retryable_failed_review_without_team_recommendation(tmp_path):
     generation = "g20261007T000000Z-abcdef"
     wed = wednesday_stage()
     wed["confirmed_winner"]["team_recommended"] = False
-    wed["confirmed_winner"]["automated_review_status"] = review_status
+    wed["confirmed_winner"]["automated_review_status"] = "failed"
+    wed["photography_data"]["rounds"][-1]["vision_evaluation"] = {
+        "passed": False,
+        "review_status": "failed",
+        "retry_eligible": True,
+    }
     store = _Store({EP_ID: _episode(wed)})
     register(EP_ID, wed, store)
     orch = MagicMock()
