@@ -89,7 +89,7 @@ pydantic-core==2.41.5
     # via pydantic
 python-dateutil==2.9.0.post0
     # via botocore
-python-dotenv==1.2.1
+python-dotenv==1.2.2
     # via uvicorn
 python-jose==3.5.0
     # via muffinpanrecipes-creative-team
