@@ -37,7 +37,7 @@ cryptography==46.0.3
     # via python-jose
 distro==1.9.0
     # via openai
-ecdsa==0.19.1
+ecdsa==0.19.2
     # via python-jose
 fastapi==0.162.2
     # via muffinpanrecipes-creative-team
